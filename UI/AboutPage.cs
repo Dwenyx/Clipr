@@ -31,7 +31,7 @@ public sealed class AboutPage : UserControl
         p.HorizontalAlignment = HorizontalAlignment.Left;
         card.Children.Add(p);
 
-        var credits = Ui.Text("Sons : « Interface Sounds » et « UI Audio » par Kenney (kenney.nl), licence CC0. " +
+        var credits = Ui.Text("Sons : « Interface Sounds » par Kenney (kenney.nl), licence CC0. " +
                               "Capture et encodage : FFmpeg. Audio : NAudio.", "Sub", 12.5);
         credits.Margin = new Thickness(0, 14, 0, 0);
         card.Children.Add(credits);

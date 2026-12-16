@@ -21,6 +21,7 @@ public sealed class Settings
     public bool ShowOverlay { get; set; } = true;
     public bool CloseHintShown { get; set; }
     public Keys RecordHotkey { get; set; } = Keys.Alt | Keys.F9;
+    public Keys ShotHotkey { get; set; } = Keys.Alt | Keys.F8;
     public string AccentHex { get; set; } = "#EF4444";
     /// <summary>2 = red is the default color (0.5.0).</summary>
     public int SettingsVersion { get; set; }
@@ -50,6 +51,7 @@ public sealed class Settings
                     s.SettingsVersion = 2;
                     try { s.Save(); } catch { }
                 }
+                if (!Sounds.Styles.Contains(s.SoundPack)) s.SoundPack = s.SoundPack == "Mécanique" ? "Clair" : "Doux";
                 if (s.Fps is not (30 or 60 or 120 or 144)) s.Fps = 60;
                 return s;
             }

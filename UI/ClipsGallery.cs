@@ -45,12 +45,6 @@ public sealed class ClipsPage : UserControl
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 18) };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         actions.Children.Add(_folderTools);
-        var newFolder = Ui.IconButton(PlusIcon, "Nouveau dossier", NewFolder);
-        newFolder.Margin = new Thickness(8, 0, 0, 0);
-        actions.Children.Add(newFolder);
-        var open = Ui.IconButton(FolderIcon, "Ouvrir dans l'Explorateur", OpenFolder);
-        open.Margin = new Thickness(8, 0, 0, 0);
-        actions.Children.Add(open);
         DockPanel.SetDock(actions, Dock.Right);
         header.Children.Add(actions);
         var titles = new StackPanel { Margin = new Thickness(0, 0, 16, 0) };
@@ -97,6 +91,7 @@ public sealed class ClipsPage : UserControl
         // rebuilding every tile on each visit made page changes stutter: only reload when something changed
         Loaded += (_, _) => { if (_dirty) Reload(); };
         _svc.ClipSaved += OnSaved;
+        _svc.ShotSaved += OnShot;
         _svc.SettingsChanged += OnSettings;
         ClipLibrary.Deleted += OnDeleted;
         ClipLibrary.Changed += OnLibraryChanged;
@@ -113,12 +108,14 @@ public sealed class ClipsPage : UserControl
     public void Detach()
     {
         _svc.ClipSaved -= OnSaved;
+        _svc.ShotSaved -= OnShot;
         _svc.SettingsChanged -= OnSettings;
         ClipLibrary.Deleted -= OnDeleted;
         ClipLibrary.Changed -= OnLibraryChanged;
     }
 
     private void OnSaved(string _, bool __) { _dirty = true; if (IsLoaded) Reload(); }
+    private void OnShot(string _) { _dirty = true; if (IsLoaded) Reload(); }
 
     private void OnLibraryChanged()
     {
@@ -141,7 +138,7 @@ public sealed class ClipsPage : UserControl
     private void ShowView(string? view)
     {
         if (_drag != null) return;
-        Sounds.Play(Sfx.Click);
+       
         _view = view;
         Reload();
         _scroll.ScrollToTop();
@@ -183,7 +180,12 @@ public sealed class ClipsPage : UserControl
     private void UpdateCount()
     {
         int n = _cards.Count;
-        _count.Text = n switch { 0 => "Rien pour le moment", 1 => "1 clip", _ => $"{n} clips" };
+        int shots = _cards.Keys.Count(p => p.EndsWith(".png", StringComparison.OrdinalIgnoreCase));
+        int vids = n - shots;
+        var parts = new List<string>();
+        if (vids > 0) parts.Add(vids == 1 ? "1 clip" : $"{vids} clips");
+        if (shots > 0) parts.Add(shots == 1 ? "1 capture" : $"{shots} captures");
+        _count.Text = n == 0 ? "Rien pour le moment" : string.Join(" · ", parts);
         _empty.Visibility = n == 0 ? Visibility.Visible : Visibility.Collapsed;
         (_emptyTitle.Text, _emptyText.Text) = _view switch
         {
@@ -203,6 +205,8 @@ public sealed class ClipsPage : UserControl
         var rename = Ui.IconButton("M4,20 L8,19 L19,8 L16,5 L5,16 Z M14,7 L17,10", "Renommer le dossier", () => RenameFolderInline(folder));
         rename.Margin = new Thickness(8, 0, 0, 0);
         var delete = Ui.IconButton("M5,7 L19,7 M10,7 L10,4.5 L14,4.5 L14,7 M7,7 L8,20 L16,20 L17,7", "Supprimer le dossier", () =>
+            MainWindow.ConfirmFrom(this, $"Supprimer le dossier « {System.IO.Path.GetFileName(folder)} » ?",
+                "Ses clips ne sont pas effacés : ils reviennent dans Mes clips.", "Supprimer", () =>
         {
             try
             {
@@ -214,7 +218,7 @@ public sealed class ClipsPage : UserControl
             _view = null;
             Reload();
             (Window.GetWindow(this) as MainWindow)?.ShowToast("Dossier supprimé · ses clips sont revenus dans Mes clips", true);
-        }, "Rec");
+        }), "Rec");
         delete.Margin = new Thickness(8, 0, 0, 0);
         _folderTools.Children.Add(rename);
         _folderTools.Children.Add(delete);
@@ -246,6 +250,14 @@ public sealed class ClipsPage : UserControl
             var tile = Tile(FolderIcon, System.IO.Path.GetFileName(f), ClipLibrary.CountIn(f), Ui.Brush("Accent"), () => ShowView(folder), out var count);
             _dropTargets.Add((tile, folder, count));
             AddTile(tile, i++);
+        }
+        if (_view == null)
+        {
+            var add = Tile(PlusIcon, "Nouveau dossier", null, Ui.Brush("SubText"), NewFolder, out _);
+            add.Background = Brushes.Transparent;
+            add.BorderBrush = Ui.Brush("Line");
+            add.BorderThickness = new Thickness(1.5);
+            AddTile(add, i++);
         }
     }
 
@@ -423,7 +435,7 @@ public sealed class ClipsPage : UserControl
             if (card.RenderTransform is ScaleTransform st) Release(st);
             return;
         }
-        Sounds.Play(Sfx.ToggleOn);
+       
         const double w = 176, h = 99;
         var img = new Grid { Width = w, Height = h, Background = Ui.Brush("Surface3") };
         if (item.Thumb != null) img.Children.Add(new Image { Source = item.Thumb, Stretch = Stretch.UniformToFill });
@@ -458,7 +470,7 @@ public sealed class ClipsPage : UserControl
         if (over != _drag.Over)
         {
             if (_drag.Over != null) Highlight(_drag.Over, false);
-            if (over != null) { Highlight(over, true); Sounds.Play(Sfx.Click); }
+            if (over != null) { Highlight(over, true); }
             _drag.Over = over;
         }
     }
@@ -507,7 +519,7 @@ public sealed class ClipsPage : UserControl
         {
             _dragLayer.Children.Remove(d.Ghost);
             Ui.Pop(d.Over!, 1.12);
-            Sounds.Play(Sfx.Saved);
+
             Apply(d, target.target!, target.count);
             _drag = null;
             _dropping = false;
@@ -570,11 +582,13 @@ public sealed class ClipsPage : UserControl
 
     // ---------------- delete ----------------
 
-    private void Delete(ClipItem item, Border card)
-    {
-        try { ClipLibrary.Delete(item); }
-        catch (Exception ex) { Log.Write("Delete: " + ex.Message); }
-    }
+    private void Delete(ClipItem item, Border card) =>
+        MainWindow.ConfirmFrom(this, item.IsImage ? "Supprimer cette capture ?" : "Supprimer ce clip ?",
+            $"« {item.Title} » ira dans la corbeille de Windows.", "Supprimer", () =>
+            {
+                try { ClipLibrary.Delete(item); }
+                catch (Exception ex) { Log.Write("Delete: " + ex.Message); }
+            });
 
     /// <summary>A clip was deleted (here or from the preview): shrink its tile away.</summary>
     private void OnDeleted(string path) => RemoveCard(path);

@@ -29,6 +29,7 @@ public sealed class ClipPreview : Grid
     private static SolidColorBrush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
     private ClipItem _item;
+    private readonly bool _isImage;
     private readonly MediaElement _media = new()
     {
         LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close, ScrubbingEnabled = true,
@@ -70,6 +71,7 @@ public sealed class ClipPreview : Grid
     public ClipPreview(ClipItem item)
     {
         _item = item;
+        _isImage = item.IsImage;
         Focusable = true;
         FocusVisualStyle = null;
 
@@ -186,7 +188,18 @@ public sealed class ClipPreview : Grid
             Log.Write("Preview failed: " + e.ErrorException?.Message);
             _time.Text = "Lecture impossible";
         };
-        _media.Source = new Uri(item.Path);
+        if (_isImage)
+        {
+            _bigPlay.Visibility = Visibility.Collapsed;
+            _video.Cursor = Cursors.Arrow;
+            _video.ToolTip = "Double-clic : plein écran";
+            string path = item.Path;
+            Task.Run(() => ClipLibrary.Decode(path, 0)).ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully) Dispatcher.BeginInvoke(() => _thumb.Source = t.Result);
+            });
+        }
+        else _media.Source = new Uri(item.Path);
 
         // ---- controls ----
         var playButton = new Border
@@ -238,12 +251,18 @@ public sealed class ClipPreview : Grid
         SetColumn(_seek, 2); _controls.Children.Add(_seek);
         SetColumn(volume, 3); _controls.Children.Add(volume);
         SetColumn(full, 4); _controls.Children.Add(full);
+        if (_isImage)
+        {
+            // a screenshot has nothing to play: only full screen stays
+            playButton.Visibility = _time.Visibility = _seek.Visibility = volume.Visibility = Visibility.Collapsed;
+            full.HorizontalAlignment = HorizontalAlignment.Right;
+        }
 
         // ---- actions ----
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         var folder = Ui.Button("Afficher dans le dossier", "GhostButton", () => Process.Start("explorer.exe", $"/select,\"{_item.Path}\""), "M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z");
         var copy = Ui.Button("Copier", "GhostButton", CopyFile, "M8,8 L19,8 L19,20 L8,20 Z M5,16 L5,4 L15,4");
-        copy.ToolTip = "Copie la vidéo pour la coller dans Discord, un dossier…";
+        copy.ToolTip = _isImage ? "Copie l'image pour la coller dans Discord, un dossier…" : "Copie la vidéo pour la coller dans Discord, un dossier…";
         copy.Margin = new Thickness(10, 0, 0, 0);
         var delete = Ui.Button("Supprimer", "GhostButton", Delete, "M5,7 L19,7 M10,7 L10,4.5 L14,4.5 L14,7 M7,7 L8,20 L16,20 L17,7");
         delete.Margin = new Thickness(10, 0, 0, 0);
@@ -310,7 +329,7 @@ public sealed class ClipPreview : Grid
 
     private void Play()
     {
-        if (_closing) return;
+        if (_closing || _isImage) return;
         _media.Play();
         _playing = true;
         _playIcon.Data = Geometry.Parse(PauseIcon);
@@ -325,6 +344,7 @@ public sealed class ClipPreview : Grid
 
     private void Pause()
     {
+        if (_isImage) return;
         _media.Pause();
         _playing = false;
         _playIcon.Data = Geometry.Parse(PlayIcon);
@@ -487,6 +507,16 @@ public sealed class ClipPreview : Grid
         EndRename();
         string clean = ClipLibrary.CleanName(wanted);
         if (clean.Length == 0 || clean == _item.FileTitle) return;
+        if (_isImage)
+        {
+            try
+            {
+                var to = ClipLibrary.Rename(_item, wanted);
+                if (to != null) { var th = _item.Thumb; _item = new ClipItem(new FileInfo(to)) { Thumb = th }; ShowTitle(); Ui.Pop(_title, 1.06); }
+            }
+            catch (Exception ex) { Log.Write("Rename: " + ex.Message); }
+            return;
+        }
         // the player holds the file open: let go, rename, then continue where we were
         var pos = _media.Position;
         bool wasPlaying = _playing;
@@ -500,7 +530,7 @@ public sealed class ClipPreview : Grid
                 _item = new ClipItem(new FileInfo(to)) { Thumb = thumb, Duration = dur };
                 ShowTitle();
                 Ui.Pop(_title, 1.06);
-                Sounds.Play(Sfx.ToggleOn);
+               
             }
         }
         catch (Exception ex)
@@ -541,7 +571,11 @@ public sealed class ClipPreview : Grid
         catch (Exception ex) { Log.Write("Copy clip: " + ex.Message); }
     }
 
-    private void Delete()
+    private void Delete() =>
+        MainWindow.ConfirmFrom(this, _item.IsImage ? "Supprimer cette capture ?" : "Supprimer ce clip ?",
+            $"« {_item.Title} » ira dans la corbeille de Windows.", "Supprimer", DeleteNow);
+
+    private void DeleteNow()
     {
         Release();
         // let the player let go of the file, then send it to the recycle bin
@@ -596,7 +630,7 @@ public sealed class ClipPreview : Grid
         var b = new Border { Child = g, Cursor = Cursors.Hand, ToolTip = tip, Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
         b.MouseEnter += (_, _) => Ui.Animate(hover, OpacityProperty, 0.08, 150);
         b.MouseLeave += (_, _) => Ui.Animate(hover, OpacityProperty, 0, 220);
-        b.MouseLeftButtonUp += (_, e) => { e.Handled = true; Sounds.Play(Sfx.Click); action(); };
+        b.MouseLeftButtonUp += (_, e) => { e.Handled = true; action(); };
         return b;
     }
 }

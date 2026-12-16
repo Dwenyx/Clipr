@@ -9,7 +9,7 @@ public sealed class ClipService : IDisposable
 {
     private readonly Dispatcher _ui;
     private readonly Hotkey _hotkey = new();
-    private const int SaveId = 1, RecordId = 2;
+    private const int SaveId = 1, RecordId = 2, ShotId = 3;
     private bool _restartAfterRecording;
     private ReplayBuffer? _buffer;
     private string? _ffmpeg;
@@ -27,6 +27,9 @@ public sealed class ClipService : IDisposable
     public event Action? SaveStarted;
     /// <summary>(path, isFreeRecording)</summary>
     public event Action<string, bool>? ClipSaved;
+    /// <summary>A screenshot was saved (path).</summary>
+    public event Action<string>? ShotSaved;
+    public bool IsTakingShot { get; private set; }
     public event Action? RecordingChanged;
     /// <summary>Raised after any settings change (from any page).</summary>
     public event Action? SettingsChanged;
@@ -41,7 +44,7 @@ public sealed class ClipService : IDisposable
         _ui = ui;
         ReplayBuffer.ResetCarry(); // pieces from a previous session are too old to be useful
         Sounds.Configure(Settings);
-        _hotkey.Pressed += id => { if (id == SaveId) SaveClip(); else if (id == RecordId) ToggleRecording(); };
+        _hotkey.Pressed += id => { if (id == SaveId) SaveClip(); else if (id == RecordId) ToggleRecording(); else if (id == ShotId) TakeScreenshot(); };
         RegisterHotkey();
     }
 
@@ -102,7 +105,6 @@ public sealed class ClipService : IDisposable
             });
             _buffer.Start();
             SetState(CaptureState.Recording, "");
-            if (playSound) Sounds.Play(Sfx.Start);
         }
         catch (Exception ex)
         {
@@ -127,7 +129,7 @@ public sealed class ClipService : IDisposable
         {
             StopCapture();
             SetState(CaptureState.Paused, "");
-            Sounds.Play(Sfx.Pause);
+           
         }
         else
         {
@@ -157,9 +159,45 @@ public sealed class ClipService : IDisposable
                 RaiseError(t.Exception!.GetBaseException().Message);
                 return;
             }
-            Sounds.Play(Sfx.Saved);
+            Sounds.Play(Sfx.Clip);
             ClipSaved?.Invoke(t.Result, false);
         }));
+    }
+
+    /// <summary>Saves a PNG of the captured screen in the clips folder.</summary>
+    public void TakeScreenshot()
+    {
+        if (IsTakingShot) return;
+        IsTakingShot = true;
+        var ffmpeg = _ffmpeg;
+        int monitor = Settings.MonitorIndex;
+        string folder = Settings.OutputFolder;
+        Task.Run(() =>
+        {
+            Directory.CreateDirectory(folder);
+            string stamp = DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture);
+            string path = Path.Combine(folder, $"Capture {stamp}.png");
+            for (int i = 2; File.Exists(path); i++) path = Path.Combine(folder, $"Capture {stamp} ({i}).png");
+            if (ffmpeg != null && Ffmpeg.Screenshot(ffmpeg, monitor, path)) return path;
+            GdiScreenshot(monitor, path); // fallback: plain desktop copy
+            return path;
+        }).ContinueWith(t => _ui.BeginInvoke(() =>
+        {
+            IsTakingShot = false;
+            if (t.IsFaulted) { RaiseError("Capture d'écran impossible : " + t.Exception!.GetBaseException().Message); return; }
+            Sounds.Play(Sfx.Shot);
+            ShotSaved?.Invoke(t.Result);
+        }));
+    }
+
+    private static void GdiScreenshot(int monitor, string path)
+    {
+        var screens = System.Windows.Forms.Screen.AllScreens;
+        var screen = monitor >= 0 && monitor < screens.Length ? screens[monitor] : System.Windows.Forms.Screen.PrimaryScreen!;
+        var b = screen.Bounds;
+        using var bmp = new System.Drawing.Bitmap(b.Width, b.Height);
+        using (var g = System.Drawing.Graphics.FromImage(bmp)) g.CopyFromScreen(b.Location, System.Drawing.Point.Empty, b.Size);
+        bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
     }
 
     public void ToggleRecording()
@@ -210,7 +248,7 @@ public sealed class ClipService : IDisposable
         if (redetect || old.MonitorIndex != updated.MonitorIndex) Settings.Encoder = "";
         if (updated.FormatDiffers(old)) ReplayBuffer.ResetCarry();
         Settings.Save();
-        if (old.Hotkey != updated.Hotkey || old.RecordHotkey != updated.RecordHotkey) RegisterHotkey();
+        if (old.Hotkey != updated.Hotkey || old.RecordHotkey != updated.RecordHotkey || old.ShotHotkey != updated.ShotHotkey) RegisterHotkey();
         SettingsChanged?.Invoke();
 
         if (Settings.Encoder == "")
@@ -238,6 +276,8 @@ public sealed class ClipService : IDisposable
             RaiseError($"Le raccourci {Settings.HotkeyToText(Settings.Hotkey)} est déjà utilisé par une autre app. Choisis-en un autre dans les paramètres.");
         if (Settings.RecordHotkey != Settings.Hotkey && !_hotkey.Register(RecordId, Settings.RecordHotkey))
             RaiseError($"Le raccourci {Settings.HotkeyToText(Settings.RecordHotkey)} est déjà utilisé par une autre app.");
+        if (Settings.ShotHotkey != Settings.Hotkey && Settings.ShotHotkey != Settings.RecordHotkey && !_hotkey.Register(ShotId, Settings.ShotHotkey))
+            RaiseError($"Le raccourci {Settings.HotkeyToText(Settings.ShotHotkey)} est déjà utilisé par une autre app.");
     }
 
     private void SetState(CaptureState s, string detail)

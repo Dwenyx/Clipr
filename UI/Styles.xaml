@@ -120,52 +120,37 @@
       <!-- Sidebar navigation item -->
       <Style x:Key="NavItem" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource SubText}"/>
-        <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
-        <Setter Property="FontSize" Value="14"/>
-        <Setter Property="Height" Value="44"/>
+        <Setter Property="Width" Value="48"/>
+        <Setter Property="Height" Value="48"/>
+        <Setter Property="Margin" Value="0,0,0,8"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Focusable" Value="False"/>
         <Setter Property="GroupName" Value="Nav"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="RadioButton">
-              <Border x:Name="Bd" CornerRadius="10" Margin="0,2" Padding="14,0">
-                <Border.Background><SolidColorBrush Color="Transparent"/></Border.Background>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                  <Path x:Name="Icon" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Width="21" Height="21" Stretch="Uniform"
-                        Stroke="{TemplateBinding Foreground}" StrokeThickness="1.9" StrokeLineJoin="Round"
-                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5">
-                    <Path.RenderTransform><ScaleTransform/></Path.RenderTransform>
-                  </Path>
-                  <!-- the name only shows for the selected page, sliding out next to its icon -->
-                  <ContentPresenter x:Name="Label" Margin="14,0,0,0" VerticalAlignment="Center" Opacity="0">
-                    <ContentPresenter.RenderTransform><TranslateTransform X="-14"/></ContentPresenter.RenderTransform>
-                  </ContentPresenter>
-                </StackPanel>
-              </Border>
+              <Grid Background="Transparent">
+                <Path x:Name="Icon" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Width="20" Height="20" Stretch="Uniform"
+                      Stroke="{TemplateBinding Foreground}" StrokeThickness="1.8" StrokeLineJoin="Round"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5"
+                      HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <Path.RenderTransform><ScaleTransform/></Path.RenderTransform>
+                </Path>
+              </Grid>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
+                  <Setter Property="Foreground" Value="{DynamicResource Text}"/>
                   <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                    <ColorAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="#10FFFFFF" Duration="0:0:0.15"/>
                     <DoubleAnimation Storyboard.TargetName="Icon" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.12" Duration="0:0:0.2"><DoubleAnimation.EasingFunction><BackEase Amplitude="0.5" EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
                     <DoubleAnimation Storyboard.TargetName="Icon" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.12" Duration="0:0:0.2"><DoubleAnimation.EasingFunction><BackEase Amplitude="0.5" EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
                   </Storyboard></BeginStoryboard></Trigger.EnterActions>
                   <Trigger.ExitActions><BeginStoryboard><Storyboard>
-                    <ColorAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="Transparent" Duration="0:0:0.25"/>
                     <DoubleAnimation Storyboard.TargetName="Icon" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.25"/>
                     <DoubleAnimation Storyboard.TargetName="Icon" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.25"/>
                   </Storyboard></BeginStoryboard></Trigger.ExitActions>
                 </Trigger>
                 <Trigger Property="IsChecked" Value="True">
                   <Setter Property="Foreground" Value="{DynamicResource Text}"/>
-                  <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="Label" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.25" BeginTime="0:0:0.06"/>
-                    <DoubleAnimation Storyboard.TargetName="Label" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="0" Duration="0:0:0.42" BeginTime="0:0:0.06"><DoubleAnimation.EasingFunction><BackEase Amplitude="0.45" EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                  </Storyboard></BeginStoryboard></Trigger.EnterActions>
-                  <Trigger.ExitActions><BeginStoryboard><Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="Label" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"/>
-                    <DoubleAnimation Storyboard.TargetName="Label" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="-14" Duration="0:0:0.2"/>
-                  </Storyboard></BeginStoryboard></Trigger.ExitActions>
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>

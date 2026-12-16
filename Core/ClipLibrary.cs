@@ -18,12 +18,15 @@ public sealed class ClipItem : INotifyPropertyChanged
     public string Path { get; }
     public string FileTitle => System.IO.Path.GetFileNameWithoutExtension(Path);
     /// <summary>True while the file still has the automatic name (then the date is shown as title).</summary>
-    public bool HasAutoName => System.Text.RegularExpressions.Regex.IsMatch(FileTitle, @"^(Clip|Enregistrement) \d{4}-\d\d-\d\d \d\d-\d\d-\d\d( \(\d+\))?$");
+    public bool HasAutoName => System.Text.RegularExpressions.Regex.IsMatch(FileTitle, @"^(Clip|Enregistrement|Capture) \d{4}-\d\d-\d\d \d\d-\d\d-\d\d( \(\d+\))?$");
 
     private bool _favorite;
     public bool IsFavorite { get => _favorite; set { _favorite = value; Changed(); } }
     /// <summary>Free recordings are saved as "Enregistrement …", replay clips as "Clip …".</summary>
     public bool IsRecording => System.IO.Path.GetFileName(Path).StartsWith("Enregistrement", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Screenshots are .png files.</summary>
+    public bool IsImage => System.IO.Path.GetExtension(Path).Equals(".png", StringComparison.OrdinalIgnoreCase);
+    public string Ext => System.IO.Path.GetExtension(Path);
     public DateTime Created { get; }
     public long SizeBytes { get; }
 
@@ -51,11 +54,16 @@ public static class ClipLibrary
     private static readonly string ThumbDir = System.IO.Path.Combine(Log.Dir, "thumbs");
     private static readonly SemaphoreSlim OneAtATime = new(1);
 
-    /// <summary>Clips directly in this folder, newest first.</summary>
+    private static readonly string[] Exts = { ".mp4", ".png" };
+    private static bool IsMedia(string path) => Exts.Contains(System.IO.Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+    private static IEnumerable<FileInfo> Media(DirectoryInfo d) => d.GetFiles().Where(f => IsMedia(f.Name));
+    private static IEnumerable<string> MediaPaths(string dir) => Directory.GetFiles(dir).Where(IsMedia);
+
+    /// <summary>Clips and screenshots directly in this folder, newest first.</summary>
     public static List<ClipItem> List(string folder)
     {
         if (!Directory.Exists(folder)) return new List<ClipItem>();
-        return new DirectoryInfo(folder).GetFiles("*.mp4")
+        return Media(new DirectoryInfo(folder))
             .OrderByDescending(f => f.LastWriteTime)
             .Select(f => new ClipItem(f))
             .ToList();
@@ -65,8 +73,8 @@ public static class ClipLibrary
     public static List<ClipItem> ListAll(string root)
     {
         if (!Directory.Exists(root)) return new List<ClipItem>();
-        var files = new DirectoryInfo(root).GetFiles("*.mp4").ToList();
-        foreach (var d in FolderInfos(root)) { try { files.AddRange(d.GetFiles("*.mp4")); } catch { } }
+        var files = Media(new DirectoryInfo(root)).ToList();
+        foreach (var d in FolderInfos(root)) { try { files.AddRange(Media(d)); } catch { } }
         return files.OrderByDescending(f => f.LastWriteTime).Select(f => new ClipItem(f)).ToList();
     }
 
@@ -86,7 +94,7 @@ public static class ClipLibrary
 
     public static int CountIn(string folder)
     {
-        try { return Directory.Exists(folder) ? Directory.GetFiles(folder, "*.mp4").Length : 0; } catch { return 0; }
+        try { return Directory.Exists(folder) ? MediaPaths(folder).Count() : 0; } catch { return 0; }
     }
 
     /// <summary>Raised (UI thread) after a rename, a move, a folder change or a favorite toggle.</summary>
@@ -175,7 +183,7 @@ public static class ClipLibrary
         string name = CleanName(newName);
         if (name.Length == 0 || name == item.FileTitle) return null;
         string dir = System.IO.Path.GetDirectoryName(item.Path)!;
-        string to = Unique(dir, name, ".mp4");
+        string to = Unique(dir, name, item.Ext);
         MoveFile(item.Path, to);
         Changed?.Invoke();
         return to;
@@ -186,7 +194,7 @@ public static class ClipLibrary
     {
         if (string.Equals(System.IO.Path.GetDirectoryName(item.Path), folder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) return null;
         Directory.CreateDirectory(folder);
-        string to = Unique(folder, item.FileTitle, ".mp4");
+        string to = Unique(folder, item.FileTitle, item.Ext);
         MoveFile(item.Path, to);
         Changed?.Invoke();
         return to;
@@ -208,7 +216,7 @@ public static class ClipLibrary
         string clean = CleanName(newName);
         if (clean.Length == 0 || clean == System.IO.Path.GetFileName(folder)) return null;
         string to = Unique(System.IO.Path.GetDirectoryName(folder)!, clean, "");
-        var moved = Directory.GetFiles(folder, "*.mp4").ToList();
+        var moved = MediaPaths(folder).ToList();
         Directory.Move(folder, to);
         foreach (var f in moved)
             if (Favs.Remove(f)) Favs.Add(System.IO.Path.Combine(to, System.IO.Path.GetFileName(f)));
@@ -220,8 +228,8 @@ public static class ClipLibrary
     /// <summary>Deletes a folder; its clips go back to the main folder (nothing is lost).</summary>
     public static void DeleteFolder(string folder, string root)
     {
-        foreach (var f in Directory.GetFiles(folder, "*.mp4"))
-            MoveFile(f, Unique(root, System.IO.Path.GetFileNameWithoutExtension(f), ".mp4"));
+        foreach (var f in MediaPaths(folder).ToList())
+            MoveFile(f, Unique(root, System.IO.Path.GetFileNameWithoutExtension(f), System.IO.Path.GetExtension(f)));
         try { Directory.Delete(folder, false); }
         catch { Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(folder, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); }
         Changed?.Invoke();
@@ -244,6 +252,12 @@ public static class ClipLibrary
     /// <summary>Loads preview and duration in the background, generating them if needed (one ffmpeg at a time).</summary>
     public static async Task LoadAsync(ClipItem item, string? ffmpeg)
     {
+        if (item.IsImage)
+        {
+            try { item.Thumb = await Task.Run(() => Decode(item.Path, 384)); }
+            catch (Exception ex) { Log.Write("Image: " + ex.Message); }
+            return;
+        }
         string key = Key(item.Path);
         await OneAtATime.WaitAsync();
         try
@@ -256,22 +270,25 @@ public static class ClipLibrary
 
         if (File.Exists(key + ".jpg"))
         {
-            var bmp = await Task.Run(() =>
-            {
-                var b = new BitmapImage();
-                b.BeginInit();
-                b.CacheOption = BitmapCacheOption.OnLoad;
-                b.DecodePixelWidth = 384;
-                b.UriSource = new Uri(key + ".jpg");
-                b.EndInit();
-                b.Freeze();
-                return b;
-            });
-            item.Thumb = bmp;
+            item.Thumb = await Task.Run(() => Decode(key + ".jpg", 384));
         }
         if (File.Exists(key + ".txt") &&
             double.TryParse(File.ReadAllText(key + ".txt"), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s > 0)
             item.Duration = s >= 60 ? $"{(int)s / 60}:{(int)s % 60:00}" : $"0:{(int)Math.Round(s):00}";
+    }
+
+    /// <summary>Decodes an image without locking the file (0 = full size).</summary>
+    public static BitmapImage Decode(string path, int width)
+    {
+        var b = new BitmapImage();
+        b.BeginInit();
+        b.CacheOption = BitmapCacheOption.OnLoad;
+        b.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+        if (width > 0) b.DecodePixelWidth = width;
+        b.UriSource = new Uri(path);
+        b.EndInit();
+        b.Freeze();
+        return b;
     }
 
     /// <summary>Raised (UI thread) after a clip went to the recycle bin, with its path.</summary>

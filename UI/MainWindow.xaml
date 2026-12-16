@@ -10,62 +10,72 @@
   </WindowChrome.WindowChrome>
   <Grid x:Name="Root">
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="220"/>
+      <ColumnDefinition Width="84"/>
       <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
 
-    <!-- Sidebar -->
-    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
-      <Grid Margin="14,0,14,16">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="*"/>
-          <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal" Margin="10,22,0,26">
-          <ContentControl x:Name="LogoHost" Width="30" Height="30" Focusable="False"/>
-          <TextBlock Text="Clipr" Margin="11,0,0,1" FontSize="20" FontWeight="SemiBold" FontFamily="{DynamicResource DisplayFont}"
-                     Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
-        </StackPanel>
+    <!-- Sidebar: a slim rail with a floating pill of icons; the selected one sits in a raised knob -->
+    <Grid Margin="0,0,0,18">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <ContentControl x:Name="LogoHost" Width="30" Height="30" Margin="0,22,0,26" HorizontalAlignment="Center" Focusable="False"/>
 
-        <Grid Grid.Row="1">
-          <!-- Sliding selection pill -->
-          <Border x:Name="NavPill" Height="40" VerticalAlignment="Top" CornerRadius="10" Background="{DynamicResource Surface3}" Margin="0,2,0,0">
-            <Border.RenderTransform><TranslateTransform x:Name="PillMove"/></Border.RenderTransform>
-            <Border Width="3" Height="18" CornerRadius="2" Background="{DynamicResource Accent}" HorizontalAlignment="Left" Margin="0"/>
-          </Border>
+      <Border x:Name="NavRail" Grid.Row="1" Width="62" HorizontalAlignment="Center" VerticalAlignment="Top"
+              CornerRadius="31" Background="{DynamicResource Surface}" BorderBrush="#1CFFFFFF" BorderThickness="1" Padding="6,8">
+        <Border.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.35" Color="Black"/></Border.Effect>
+        <Grid>
+          <!-- raised knob under the selected icon -->
+          <Grid x:Name="NavPill" Width="48" Height="48" VerticalAlignment="Top" HorizontalAlignment="Center" IsHitTestVisible="False">
+            <Grid.RenderTransform><TranslateTransform x:Name="PillMove"/></Grid.RenderTransform>
+            <Grid.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.55" Color="Black"/></Grid.Effect>
+            <Ellipse Fill="{DynamicResource Surface3}"/>
+            <Ellipse StrokeThickness="1">
+              <Ellipse.Fill>
+                <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                  <GradientStop Color="#2EFFFFFF" Offset="0"/>
+                  <GradientStop Color="#00FFFFFF" Offset="0.75"/>
+                </LinearGradientBrush>
+              </Ellipse.Fill>
+              <Ellipse.Stroke>
+                <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                  <GradientStop Color="#40FFFFFF" Offset="0"/>
+                  <GradientStop Color="#08FFFFFF" Offset="1"/>
+                </LinearGradientBrush>
+              </Ellipse.Stroke>
+            </Ellipse>
+          </Grid>
           <StackPanel x:Name="NavList">
-            <RadioButton x:Name="NavHome" Style="{StaticResource NavItem}" ToolTip="Accueil" Content="Accueil" IsChecked="True"
+            <RadioButton x:Name="NavHome" Style="{StaticResource NavItem}" Content="Accueil" IsChecked="True"
                          Tag="M3,10.5 L12,3.5 L21,10.5 L21,20 L14.5,20 L14.5,14 L9.5,14 L9.5,20 L3,20 Z"/>
-            <RadioButton x:Name="NavClips" Style="{StaticResource NavItem}" ToolTip="Mes clips" Content="Mes clips"
+            <RadioButton x:Name="NavClips" Style="{StaticResource NavItem}" Content="Mes clips"
                          Tag="M5,4 L19,4 A2,2 0 0 1 21,6 L21,18 A2,2 0 0 1 19,20 L5,20 A2,2 0 0 1 3,18 L3,6 A2,2 0 0 1 5,4 Z M10,9 L15,12 L10,15 Z"/>
-            <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" ToolTip="Paramètres" Content="Paramètres"
+            <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" Content="Paramètres"
                          Tag="M4,7 L9,7 M13,7 L20,7 M4,17 L13,17 M17,17 L20,17 M11,4.5 A2.5,2.5 0 1 1 10.99,4.5 Z M15,14.5 A2.5,2.5 0 1 1 14.99,14.5 Z"/>
-            <RadioButton x:Name="NavAbout" Style="{StaticResource NavItem}" ToolTip="À propos" Content="À propos"
+            <RadioButton x:Name="NavAbout" Style="{StaticResource NavItem}" Content="À propos"
                          Tag="M12,3 A9,9 0 1 1 11.99,3 Z M12,11 L12,16.5 M12,7.6 L12,7.7"/>
           </StackPanel>
         </Grid>
+      </Border>
 
-        <!-- Update card (inserted from code) + live status chip -->
-        <StackPanel x:Name="SidebarBottom" Grid.Row="2">
-        <Border CornerRadius="12" Background="{DynamicResource Surface2}" Padding="12,10">
-          <StackPanel Orientation="Horizontal">
-            <Grid Width="10" Height="10" VerticalAlignment="Center">
-              <Ellipse x:Name="ChipDot" Fill="{DynamicResource Accent}"/>
-            </Grid>
-            <TextBlock x:Name="ChipText" Text="…" Margin="10,0,0,0" FontSize="12.5" Foreground="{DynamicResource SubText}" VerticalAlignment="Center"/>
-          </StackPanel>
-        </Border>
-        </StackPanel>
-      </Grid>
-    </Border>
+      <!-- live status: a dot (and the timer while recording) -->
+      <StackPanel x:Name="StatusChip" Grid.Row="2" HorizontalAlignment="Center" Background="Transparent">
+        <Grid Width="12" Height="12" HorizontalAlignment="Center">
+          <Ellipse x:Name="ChipDot" Fill="{DynamicResource Accent}"/>
+        </Grid>
+        <TextBlock x:Name="ChipText" Text="" Margin="0,6,0,0" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"
+                   Foreground="{DynamicResource SubText}" Visibility="Collapsed"/>
+      </StackPanel>
+    </Grid>
 
     <!-- Content -->
     <Grid Grid.Column="1" ClipToBounds="True">
       <!-- soft accent glow, follows the chosen color -->
       <Ellipse Width="760" Height="560" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-300,-300,0"
                Fill="{DynamicResource AccentGlow}" IsHitTestVisible="False"/>
-      <ContentControl x:Name="PageHost" Margin="36,48,36,28" Focusable="False">
+      <ContentControl x:Name="PageHost" Margin="20,48,36,28" Focusable="False">
         <ContentControl.RenderTransform><TranslateTransform x:Name="PageMove"/></ContentControl.RenderTransform>
       </ContentControl>
 
@@ -82,6 +92,9 @@
         </Button>
       </StackPanel>
 
+      <!-- floating update card -->
+      <StackPanel x:Name="FloatHost" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,24" Width="272"/>
+
       <!-- In-app toast -->
       <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,26"
               CornerRadius="14" Background="{DynamicResource Surface3}" Padding="16,12" Opacity="0" IsHitTestVisible="False">
@@ -96,6 +109,14 @@
         </StackPanel>
       </Border>
     </Grid>
+
+    <!-- page name sliding out of the rail on hover -->
+    <Border x:Name="NavLabel" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-4,0,0,0"
+            CornerRadius="9" Background="{DynamicResource Surface3}" Padding="11,6" Opacity="0" IsHitTestVisible="False">
+      <Border.RenderTransform><TranslateTransform x:Name="NavLabelMove" X="-10"/></Border.RenderTransform>
+      <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.4" Color="Black"/></Border.Effect>
+      <TextBlock x:Name="NavLabelText" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Text}"/>
+    </Border>
 
     <!-- Video preview and other overlays -->
     <Grid x:Name="OverlayHost" Grid.ColumnSpan="2"/>

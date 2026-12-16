@@ -101,6 +101,12 @@ public partial class App : Application
                     System.IO.Path.GetFileNameWithoutExtension(path), true,
                     () => Process.Start("explorer.exe", $"/select,\"{path}\""));
         };
+        _svc.ShotSaved += path =>
+        {
+            if (_svc.Settings.ShowOverlay && (_window == null || !_window.IsActive))
+                ToastWindow.Show("Capture d'écran sauvegardée", System.IO.Path.GetFileNameWithoutExtension(path), true,
+                    () => Process.Start("explorer.exe", $"/select,\"{path}\""));
+        };
         _svc.RecordingChanged += () =>
         {
             if (_svc.IsRecording && _svc.Settings.ShowOverlay && (_window == null || !_window.IsActive))

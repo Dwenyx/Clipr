@@ -33,6 +33,7 @@ public sealed class Tray : IDisposable
         };
         menu.Items.Add(_save);
         menu.Items.Add(_record);
+        menu.Items.Add("Capture d'écran", null, (_, _) => _svc.TakeScreenshot());
         menu.Items.Add("Ouvrir Clipr", null, (_, _) => OpenRequested?.Invoke());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_pause);

@@ -34,7 +34,7 @@ public sealed class SwatchPicker : StackPanel
             cell.MouseEnter += (_, _) => { Ui.Animate(dotScale, ScaleTransform.ScaleXProperty, 1.15, 180); Ui.Animate(dotScale, ScaleTransform.ScaleYProperty, 1.15, 180); };
             cell.MouseLeave += (_, _) => { Ui.Animate(dotScale, ScaleTransform.ScaleXProperty, 1, 220); Ui.Animate(dotScale, ScaleTransform.ScaleYProperty, 1, 220); };
             string hex = o.Hex;
-            cell.MouseLeftButtonUp += (_, _) => { Sounds.Play(Sfx.Click); Select(hex); Picked?.Invoke(hex); };
+            cell.MouseLeftButtonUp += (_, _) => { Select(hex); Picked?.Invoke(hex); };
             _items.Add((ring, hex));
             Children.Add(cell);
         }
@@ -184,7 +184,7 @@ public sealed class ThemePicker : WrapPanel
             string name = o.Name;
             cell.MouseLeftButtonUp += (_, _) =>
             {
-                Sounds.Play(Sfx.Click);
+               
                 if (Select(name)) Picked?.Invoke(name);
             };
             _items.Add((ring, scale, name));

@@ -32,6 +32,8 @@ public partial class MainWindow : Window
         {
             int index = i;
             _nav[i].Checked += (_, _) => Navigate(index, fromUser: true);
+            _nav[i].MouseEnter += (_, _) => ShowNavLabel(index);
+            _nav[i].MouseLeave += (_, _) => HideNavLabel();
         }
         MinButton.Click += (_, _) => WindowState = WindowState.Minimized;
         MaxButton.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
@@ -52,6 +54,7 @@ public partial class MainWindow : Window
         _svc.StateChanged += UpdateChip;
         _svc.RecordingChanged += UpdateChip;
         _svc.ClipSaved += OnClipSaved;
+        _svc.ShotSaved += OnShotSaved;
         _svc.ErrorRaised += OnError;
         var app = (App)Application.Current;
         app.UpdateFound += ShowUpdateCard;
@@ -62,6 +65,7 @@ public partial class MainWindow : Window
             _svc.StateChanged -= UpdateChip;
             _svc.RecordingChanged -= UpdateChip;
             _svc.ClipSaved -= OnClipSaved;
+            _svc.ShotSaved -= OnShotSaved;
             _svc.ErrorRaised -= OnError;
             _home?.Detach();
             _clips?.Detach();
@@ -91,9 +95,15 @@ public partial class MainWindow : Window
     {
         var r = ((App)Application.Current).PendingUpdate;
         if (r == null) return;
-        if (_updateCard != null) SidebarBottom.Children.Remove(_updateCard);
-        _updateCard = new UpdateCard(r, _svc);
-        SidebarBottom.Children.Insert(0, _updateCard);
+        FloatHost.Children.Clear();
+        _updateCard = new UpdateCard(r, _svc) { Margin = new Thickness(0) };
+        FloatHost.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(15),
+            Background = Ui.Brush("Surface2"),
+            Child = _updateCard,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Opacity = 0.5, Color = Colors.Black },
+        });
     }
 
     public void ShowPage(int index) => _nav[index].IsChecked = true;
@@ -144,15 +154,29 @@ public partial class MainWindow : Window
         OverlayHost.Children.Add(p);
     }
 
+    /// <summary>Asks before something is deleted. onYes runs only when the user confirms.</summary>
+    public void Confirm(string title, string message, string confirmText, Action onYes)
+    {
+        var d = new ConfirmDialog(title, message, confirmText, onYes);
+        d.Closed += () => OverlayHost.Children.Remove(d);
+        OverlayHost.Children.Add(d);
+    }
+
+    /// <summary>Confirm from any element of the main window (runs directly elsewhere).</summary>
+    public static void ConfirmFrom(DependencyObject source, string title, string message, string confirmText, Action onYes)
+    {
+        if (Window.GetWindow(source) is MainWindow mw) mw.Confirm(title, message, confirmText, onYes);
+        else onYes();
+    }
+
     private void Navigate(int index, bool fromUser)
     {
         if (index == _current) return;
-        if (fromUser && _current >= 0) Sounds.Play(Sfx.Click);
         _current = index;
         _nav[index].IsChecked = true;
 
         // glide the selection pill
-        double y = index * 44;
+        double y = index * 56;
         Ui.Animate(PillMove, TranslateTransform.YProperty, y, 380, new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 });
 
         UIElement page = index switch
@@ -169,6 +193,23 @@ public partial class MainWindow : Window
         Ui.Animate(PageMove, TranslateTransform.YProperty, 0, 380, PageEase, 0, 14);
     }
 
+    private void ShowNavLabel(int index)
+    {
+        NavLabelText.Text = _nav[index].Content as string ?? "";
+        // align with the hovered icon
+        var p = _nav[index].TranslatePoint(new Point(0, 24), Root);
+        NavLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        NavLabel.Margin = new Thickness(-4, p.Y - NavLabel.DesiredSize.Height / 2, 0, 0);
+        Ui.Animate(NavLabel, OpacityProperty, 1, 160, Ui.Out, 0);
+        Ui.Animate(NavLabelMove, TranslateTransform.XProperty, 0, 300, Ui.Back);
+    }
+
+    private void HideNavLabel()
+    {
+        Ui.Animate(NavLabel, OpacityProperty, 0, 140, Ui.Out);
+        Ui.Animate(NavLabelMove, TranslateTransform.XProperty, -10, 200, Ui.Out);
+    }
+
     private static readonly IEasingFunction PageEase = new QuinticEase { EasingMode = EasingMode.EaseOut };
 
     private void UpdateChip()
@@ -176,7 +217,9 @@ public partial class MainWindow : Window
         if (_svc.IsRecording || _svc.IsFinishingRecording)
         {
             if (!_recTimer.IsEnabled) _recTimer.Start();
-            ChipText.Text = _svc.IsFinishingRecording ? "Finalisation…" : "REC  " + Ui.FormatElapsed(_svc.RecordingElapsed);
+            ChipText.Text = _svc.IsFinishingRecording ? "…" : Ui.FormatElapsed(_svc.RecordingElapsed);
+            ChipText.Visibility = Visibility.Visible;
+            StatusChip.ToolTip = _svc.IsFinishingRecording ? "Finalisation de l'enregistrement…" : "Enregistrement en cours";
             ChipText.Foreground = Ui.Brush("Text");
             ChipDot.Fill = Ui.Brush("Rec");
             StartChipPulse();
@@ -193,7 +236,8 @@ public partial class MainWindow : Window
             CaptureState.Detecting => ("Détection…", "SubText", true),
             _ => ("Démarrage…", "SubText", true),
         };
-        ChipText.Text = text;
+        ChipText.Visibility = Visibility.Collapsed;
+        StatusChip.ToolTip = text;
         ChipDot.Fill = Ui.Brush(brush);
         if (pulse) StartChipPulse();
         else if (_chipPulse != null)
@@ -219,6 +263,8 @@ public partial class MainWindow : Window
 
     private void OnClipSaved(string path, bool recording) =>
         ShowToast((recording ? "Enregistrement sauvegardé" : "Clip sauvegardé") + " · " + System.IO.Path.GetFileNameWithoutExtension(path), true);
+
+    private void OnShotSaved(string path) => ShowToast("Capture d'écran sauvegardée", true);
 
     private void OnError(string msg) => ShowToast(msg, false);
 

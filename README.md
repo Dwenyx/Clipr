@@ -3,6 +3,7 @@
 Clipr garde en permanence les **30 dernières secondes** de ton écran (avec le son du PC).
 Quand il se passe un truc cool, appuie sur **Alt + F10** : le clip est sauvegardé en MP4 dans `Vidéos\Clipr`.
 Pour filmer librement, appuie sur **Alt + F9** pour démarrer, puis encore une fois pour arrêter.
+Pour une capture d'écran (PNG), appuie sur **Alt + F8**.
 
 ## Installation
 
@@ -17,9 +18,9 @@ Pour désinstaller : Paramètres Windows → Applications → Clipr → Désinst
 
 ## L'app
 
-- **Accueil** : l'indicateur pulse quand la capture tourne, boutons « Sauver un clip », « Enregistrer » (chrono en direct, indicateur rouge) et « Pause », derniers clips.
-- **Mes clips** : galerie (les enregistrements libres ont une étiquette REC) avec aperçus et durée. Clic pour regarder, boutons au survol pour afficher dans le dossier ou mettre à la corbeille.
-- **Paramètres** : couleur d'accent (rouge par défaut, 9 choix), 6 fonds teintés (Noir, Graphite, Minuit, Prune, Forêt, Bordeaux) qui changent en direct, animations on/off, durée du clip, 30/60/120/144 im/s, qualité avec débit et taille estimée, écran, son du PC, deux raccourcis, emplacement des vidéos, sons (style Doux ou Mécanique, volume), notification à l'écran, lancement avec Windows. Tout s'applique tout de suite.
+- **Accueil** : trois grandes tuiles à cliquer, Clip (durée réglable dans le coin), Enregistrer / Arrêter (chrono) et Capture d'écran, chacune avec son raccourci. Derniers clips en dessous.
+- **Mes clips** : galerie des clips et captures, favoris et dossiers (reste appuyé sur un clip puis glisse-le sur un dossier). Une confirmation est demandée avant toute suppression (corbeille Windows).
+- **Paramètres** : couleur d'accent (rouge par défaut, 9 choix), 6 fonds teintés (Noir, Graphite, Minuit, Prune, Forêt, Bordeaux) qui changent en direct, animations on/off, durée du clip, 30/60/120/144 im/s, qualité avec débit et taille estimée, écran, son du PC, trois raccourcis, emplacement des vidéos, sons (style Doux, Clair ou Rétro, volume ; uniquement pour un clip, une capture et le début / la fin d'un enregistrement), notification à l'écran, lancement avec Windows. Tout s'applique tout de suite.
 - Fermer la fenêtre ne coupe pas Clipr : il continue près de l'horloge (clic sur l'icône pour rouvrir, clic droit pour le menu).
 - Quand un clip est sauvé en jeu, une petite carte apparaît en bas à droite avec un son (désactivables).
 

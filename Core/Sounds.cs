@@ -2,7 +2,8 @@ using System.Media;
 
 namespace Clipr;
 
-public enum Sfx { Click, ToggleOn, ToggleOff, Saved, Start, Pause, RecStart, RecStop, Done, Error }
+/// <summary>Only meaningful moments make a sound: a clip, a recording starting / stopping, a screenshot.</summary>
+public enum Sfx { Clip, RecStart, RecStop, Shot, Done, Error }
 
 /// <summary>
 /// Interface sounds from Kenney's "Interface Sounds" and "UI Audio" packs (CC0, kenney.nl).
@@ -15,12 +16,10 @@ public static class Sounds
     private static int _volume = 60;
     private static string _pack = "Doux";
 
-    public static bool UiEnabled { get; set; } = true;
     public static bool SaveEnabled { get; set; } = true;
 
     public static void Configure(Settings s)
     {
-        UiEnabled = s.UiSounds;
         SaveEnabled = s.PlaySound;
         lock (Gate)
         {
@@ -30,26 +29,25 @@ public static class Sounds
         }
     }
 
+    public static readonly string[] Styles = { "Doux", "Clair", "Rétro" };
+
     private static string ResourceName(Sfx s)
     {
-        string name = s switch
+        string style = _pack switch { "Clair" => "clair", "Rétro" => "retro", _ => "doux" };
+        return s switch
         {
-            Sfx.Click => "click", Sfx.ToggleOn => "toggle_on", Sfx.ToggleOff => "toggle_off",
-            Sfx.Saved => "saved", Sfx.Start => "start", Sfx.Pause => "pause",
-            Sfx.RecStart => "rec_start", Sfx.RecStop => "rec_stop", Sfx.Done => "done", _ => "error",
+            Sfx.Clip => $"Clipr.Sounds.{style}_clip.wav",
+            Sfx.RecStart => $"Clipr.Sounds.{style}_rec_start.wav",
+            Sfx.RecStop => $"Clipr.Sounds.{style}_rec_stop.wav",
+            Sfx.Shot => $"Clipr.Sounds.{style}_shot.wav",
+            Sfx.Done => "Clipr.Sounds.done.wav",
+            _ => "Clipr.Sounds.error.wav",
         };
-        bool mechanical = _pack == "Mécanique" && s is Sfx.Click or Sfx.ToggleOn or Sfx.ToggleOff;
-        return $"Clipr.Sounds.{(mechanical ? "mech_" : "")}{name}.wav";
     }
 
     public static void Play(Sfx s)
     {
-        bool allowed = s switch
-        {
-            Sfx.Saved or Sfx.RecStop => SaveEnabled,
-            Sfx.Done => true,
-            _ => UiEnabled,
-        };
+        bool allowed = s is Sfx.Done or Sfx.Error || SaveEnabled;
         if (!allowed || _volume <= 0) return;
         try
         {

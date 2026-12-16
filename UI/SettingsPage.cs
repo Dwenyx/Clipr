@@ -94,7 +94,8 @@ public sealed class SettingsPage : UserControl
         // --- Shortcuts ---
         var sc = Section(root, "RACCOURCIS");
         Row(sc, IcKeyboard, "Sauver un clip", null, new HotkeyBox(this, () => _s.Hotkey, k => _s.Hotkey = k));
-        Row(sc, IcRecord, "Enregistrement libre", null, new HotkeyBox(this, () => _s.RecordHotkey, k => _s.RecordHotkey = k), last: true);
+        Row(sc, IcRecord, "Enregistrement libre", null, new HotkeyBox(this, () => _s.RecordHotkey, k => _s.RecordHotkey = k));
+        Row(sc, ClipCard.ShotIcon, "Capture d'écran", null, new HotkeyBox(this, () => _s.ShotHotkey, k => _s.ShotHotkey = k), last: true);
 
         // --- Appearance ---
         var look = Section(root, "APPARENCE");
@@ -115,15 +116,15 @@ public sealed class SettingsPage : UserControl
 
         // --- Sounds ---
         var snd = Section(root, "SONS");
-        Row(snd, IcCursor, "Sons de l'interface", null, Switch(_s.UiSounds, v => Change(s => s.UiSounds = v)));
-        var packs = new[] { "Doux", "Mécanique" };
+        Row(snd, IcCheck, "Sons", "Seulement pour un clip, une capture, le début et la fin d'un enregistrement.",
+            Switch(_s.PlaySound, v => Change(s => s.PlaySound = v)));
+        var packs = Sounds.Styles;
         var pack = new Segmented(packs, Math.Max(0, Array.IndexOf(packs, _s.SoundPack)));
-        pack.SelectionChanged += i => { Change(s => s.SoundPack = packs[i]); Sounds.Play(Sfx.ToggleOn); };
-        Row(snd, IcWave, "Style", null, pack);
+        pack.SelectionChanged += i => { Change(s => s.SoundPack = packs[i]); PlayDemo(); };
+        Row(snd, IcWave, "Style", "Choisis-en un pour l'écouter.", pack);
         var vol = new VolumeSlider(_s.SoundVolume);
-        vol.Committed += v => { Change(s => s.SoundVolume = v); Sounds.Play(Sfx.Saved); };
-        Row(snd, IcSpeaker, "Volume", null, vol);
-        Row(snd, IcCheck, "Son quand un clip est sauvé", null, Switch(_s.PlaySound, v => Change(s => s.PlaySound = v)), last: true);
+        vol.Committed += v => { Change(s => s.SoundVolume = v); Sounds.Play(Sfx.Clip); };
+        Row(snd, IcSpeaker, "Volume", null, vol, last: true);
 
         // --- More (folded) ---
         var more = new StackPanel();
@@ -183,6 +184,28 @@ public sealed class SettingsPage : UserControl
         _s = _svc.Settings.Clone();
         _dur.SetSelected(Math.Max(0, Array.IndexOf(Durations, _s.ClipSeconds)));
         UpdateQualityInfo();
+    }
+
+    /// <summary>Plays the style's sounds one after the other: clip, start, stop, screenshot.</summary>
+    private System.Windows.Threading.DispatcherTimer? _demo;
+    private void PlayDemo()
+    {
+        _demo?.Stop();
+        var order = new[] { Sfx.Clip, Sfx.RecStart, Sfx.RecStop, Sfx.Shot };
+        int i = 0;
+        bool was = Sounds.SaveEnabled;
+        Sounds.SaveEnabled = true;
+        Sounds.Play(order[i++]);
+        _demo = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(650) };
+        _demo.Tick += (_, _) =>
+        {
+            Sounds.Play(order[i++]);
+            if (i < order.Length) return;
+            _demo!.Stop();
+            Sounds.SaveEnabled = _svc.Settings.PlaySound;
+        };
+        _demo.Start();
+        if (!was) Sounds.SaveEnabled = true;
     }
 
     private void Change(Action<Settings> edit)
@@ -254,8 +277,8 @@ public sealed class SettingsPage : UserControl
     private static CheckBox Switch(bool value, Action<bool> changed)
     {
         var c = new CheckBox { Style = Ui.Style("Switch"), IsChecked = value, VerticalAlignment = VerticalAlignment.Center };
-        c.Checked += (_, _) => { Sounds.Play(Sfx.ToggleOn); changed(true); };
-        c.Unchecked += (_, _) => { Sounds.Play(Sfx.ToggleOff); changed(false); };
+        c.Checked += (_, _) => { changed(true); };
+        c.Unchecked += (_, _) => { changed(false); };
         return c;
     }
 
@@ -295,7 +318,7 @@ public sealed class SettingsPage : UserControl
         card.Visibility = Visibility.Collapsed;
         head.MouseLeftButtonUp += (_, _) =>
         {
-            Sounds.Play(Sfx.Click);
+           
             bool open = card.Visibility != Visibility.Visible;
             card.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
             Ui.Animate(rot, RotateTransform.AngleProperty, open ? 90 : 0, 260, Ui.Back);
@@ -367,7 +390,7 @@ public sealed class SettingsPage : UserControl
         {
             _page._capturing?.End();
             _page._capturing = this;
-            Sounds.Play(Sfx.Click);
+           
             _active = true;
             _page._svc.SuspendHotkey();
             Focus();
@@ -409,7 +432,7 @@ public sealed class SettingsPage : UserControl
             if (mods.HasFlag(ModifierKeys.Shift)) k |= Keys.Shift;
             _set(k);
             _page._svc.ApplySettings(_page._s.Clone());
-            Sounds.Play(Sfx.ToggleOn);
+           
             End();
             Ui.Pop(this, 1.08);
             Keyboard.ClearFocus();

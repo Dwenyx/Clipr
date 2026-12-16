@@ -21,7 +21,7 @@ public static class ClipCard
         img.RenderTransform = imgScale;
 
         var thumb = new Grid { Width = w, Height = h, ClipToBounds = true, Background = Ui.Brush("Surface2") };
-        thumb.Children.Add(Ui.Icon("M9,7 L17,12 L9,17 Z", 22, Ui.Brush("Surface3"), 2));
+        thumb.Children.Add(Ui.Icon(item.IsImage ? ShotIcon : "M9,7 L17,12 L9,17 Z", 22, Ui.Brush("Surface3"), 2));
         thumb.Children.Add(img);
 
         // play overlay
@@ -35,6 +35,7 @@ public static class ClipCard
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             },
         };
+        if (item.IsImage) play.Child = Ui.Icon("M4,9 L4,4 L9,4 M15,4 L20,4 L20,9 M20,15 L20,20 L15,20 M9,20 L4,20 L4,15", 16, Brushes.White, 1.8);
         thumb.Children.Add(play);
 
         var badge = new Border
@@ -67,13 +68,13 @@ public static class ClipCard
             Converter = new FuncConverter(v => v is true ? Visibility.Visible : Visibility.Collapsed),
         });
         thumb.Children.Add(favBadge);
-        if (item.IsRecording)
+        if (item.IsRecording || item.IsImage)
         {
             var tag = new Border
             {
-                Background = Ui.Brush("Rec"), CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(8),
+                Background = item.IsImage ? new SolidColorBrush(Color.FromArgb(190, 0, 0, 0)) : Ui.Brush("Rec"), CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(8),
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
-                Child = new TextBlock { Text = "REC", Foreground = Brushes.White, FontSize = 10.5, FontWeight = FontWeights.Bold },
+                Child = new TextBlock { Text = item.IsImage ? "IMAGE" : "REC", Foreground = Brushes.White, FontSize = 10.5, FontWeight = FontWeights.Bold },
             };
             thumb.Children.Add(tag);
         }
@@ -89,8 +90,6 @@ public static class ClipCard
             };
             actions.Children.Add(MiniButton(ClipPreview.StarIcon, "Favori",
                 () => { ClipLibrary.SetFavorite(item, !item.IsFavorite); Ui.Pop(favBadge, 1.4); }));
-            actions.Children.Add(MiniButton("M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z", "Afficher dans le dossier",
-                () => Process.Start("explorer.exe", $"/select,\"{item.Path}\"")));
             thumb.Children.Add(actions);
         }
 
@@ -140,13 +139,16 @@ public static class ClipCard
         card.MouseLeftButtonUp += (_, e) =>
         {
             if (e.Handled) return;
-            Sounds.Play(Sfx.Click);
+           
             if (Window.GetWindow(card) is MainWindow mw) { mw.OpenPreview(item); return; }
             try { Process.Start(new ProcessStartInfo(item.Path) { UseShellExecute = true }); }
             catch (Exception ex) { Log.Write("Open clip: " + ex.Message); }
         };
         return card;
     }
+
+    /// <summary>Screenshot icon: a camera.</summary>
+    public const string ShotIcon = "M4,8 L8,8 L9.5,5.5 L14.5,5.5 L16,8 L20,8 L20,19 L4,19 Z M12,10 A3.2,3.2 0 1 1 11.99,10 Z";
 
     private static Border MiniButton(string icon, string tip, Action action)
     {
@@ -158,7 +160,7 @@ public static class ClipCard
         };
         b.MouseEnter += (_, _) => b.Background = new SolidColorBrush(Color.FromArgb(235, 40, 40, 50));
         b.MouseLeave += (_, _) => b.Background = new SolidColorBrush(Color.FromArgb(190, 14, 14, 18));
-        b.MouseLeftButtonUp += (_, e) => { e.Handled = true; Sounds.Play(Sfx.Click); action(); };
+        b.MouseLeftButtonUp += (_, e) => { e.Handled = true; action(); };
         return b;
     }
 }

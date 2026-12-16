@@ -42,7 +42,7 @@ public static class Ui
             content.Children.Add(new ContentControl { Content = Icon(icon, 15, style == "PrimaryButton" ? Brush("OnAccent") : Brush("Text")), Margin = new Thickness(0, 0, 8, 0), Focusable = false });
         content.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
         var b = new Button { Content = content, Style = Style(style) };
-        b.Click += (_, _) => { Sounds.Play(Sfx.Click); onClick(); };
+        b.Click += (_, _) => { onClick(); };
         return b;
     }
 
@@ -78,7 +78,7 @@ public static class Ui
             Animate(text, FrameworkElement.MaxWidthProperty, 0, 260, Out);
             Animate(text, UIElement.OpacityProperty, 0, 140);
         };
-        b.MouseLeftButtonUp += (_, e) => { e.Handled = true; Sounds.Play(Sfx.Click); Pop(b, 0.92); onClick(); };
+        b.MouseLeftButtonUp += (_, e) => { e.Handled = true; Pop(b, 0.92); onClick(); };
         return b;
     }
 

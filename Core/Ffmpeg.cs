@@ -111,6 +111,17 @@ public static class Ffmpeg
                double.Parse(m.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    /// <summary>One still frame of the monitor (Desktop Duplication, works with games) saved as PNG.</summary>
+    public static bool Screenshot(string exe, int monitor, string png)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(png)!);
+        var (code, err) = Run(exe, $"-hide_banner -loglevel error -nostdin -y " +
+            $"-filter_complex \"ddagrab=output_idx={monitor}:framerate=30:draw_mouse=0,hwdownload,format=bgra,format=rgb24[v]\" " +
+            $"-map \"[v]\" -frames:v 1 -c:v png -compression_level 3 \"{png}\"", 8000);
+        if (code != 0) Log.Write($"Screenshot ffmpeg: exit {code} {err.Trim()}");
+        return code == 0 && File.Exists(png) && new FileInfo(png).Length > 0;
+    }
+
     // ---------------- Encoders ----------------
 
     /// <summary>Hardware encoders first: they keep CPU usage close to zero.</summary>

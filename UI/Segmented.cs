@@ -74,7 +74,6 @@ public sealed class Segmented : Border
     {
         if (index == _selected) return;
         _selected = index;
-        if (user) Sounds.Play(Sfx.Click);
         Place(true);
         UpdateLabels();
         SelectionChanged?.Invoke(index);

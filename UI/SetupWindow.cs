@@ -151,8 +151,8 @@ public sealed class SetupWindow : Window
     {
         var d = new DockPanel { Margin = new Thickness(0, 6, 0, 6) };
         var c = new CheckBox { Style = Ui.Style("Switch"), IsChecked = value };
-        c.Checked += (_, _) => { Sounds.Play(Sfx.ToggleOn); changed(true); };
-        c.Unchecked += (_, _) => { Sounds.Play(Sfx.ToggleOff); changed(false); };
+        c.Checked += (_, _) => { changed(true); };
+        c.Unchecked += (_, _) => { changed(false); };
         DockPanel.SetDock(c, Dock.Right);
         d.Children.Add(c);
         d.Children.Add(Ui.Text(label, "Body", 13.5));
@@ -389,7 +389,7 @@ public sealed class SetupWindow : Window
             _spinner.Visibility = Visibility.Collapsed;
             _done.Visibility = Visibility.Visible;
             Ui.Pop(_done, 0.3);
-            Sounds.Play(Sfx.Click);
+           
             if (detail != null) _detail.Text = detail;
         }
     }
