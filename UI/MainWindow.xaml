@@ -74,6 +74,9 @@
         <Button x:Name="MinButton" Style="{StaticResource CaptionButton}">
           <Path Data="M0,0 L10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2"/>
         </Button>
+        <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" ToolTip="Agrandir">
+          <Path x:Name="MaxIcon" Data="M0,0 L10,0 L10,10 L0,10 Z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2"/>
+        </Button>
         <Button x:Name="CloseButton" Style="{StaticResource CaptionButton}">
           <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2"/>
         </Button>

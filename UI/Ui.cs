@@ -46,6 +46,42 @@ public static class Ui
         return b;
     }
 
+    /// <summary>
+    /// Round icon button; on hover its name slides out next to the icon (no text by default, so headers stay tidy).
+    /// </summary>
+    public static Border IconButton(string icon, string label, Action onClick, string colorKey = "Text")
+    {
+        var color = Brush(colorKey);
+        var text = new TextBlock
+        {
+            Text = label, Foreground = color, FontSize = 13, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 2, 0), Opacity = 0, MaxWidth = 0, TextWrapping = TextWrapping.NoWrap,
+        };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(Icon(icon, 17, color, 1.8));
+        row.Children.Add(text);
+        var hover = new Border { CornerRadius = new CornerRadius(12), Background = Brushes.White, Opacity = 0 };
+        var g = new Grid();
+        g.Children.Add(new Border { CornerRadius = new CornerRadius(12), Background = Brush("Surface2") });
+        g.Children.Add(hover);
+        g.Children.Add(new Border { Padding = new Thickness(11, 10, 11, 10), Child = row });
+        var b = new Border { Child = g, Cursor = System.Windows.Input.Cursors.Hand, Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center, ToolTip = label };
+        b.MouseEnter += (_, _) =>
+        {
+            Animate(hover, UIElement.OpacityProperty, 0.07, 150);
+            Animate(text, FrameworkElement.MaxWidthProperty, 180, 320, Out);
+            Animate(text, UIElement.OpacityProperty, 1, 220, Out, 60);
+        };
+        b.MouseLeave += (_, _) =>
+        {
+            Animate(hover, UIElement.OpacityProperty, 0, 220);
+            Animate(text, FrameworkElement.MaxWidthProperty, 0, 260, Out);
+            Animate(text, UIElement.OpacityProperty, 0, 140);
+        };
+        b.MouseLeftButtonUp += (_, e) => { e.Handled = true; Sounds.Play(Sfx.Click); Pop(b, 0.92); onClick(); };
+        return b;
+    }
+
     public static readonly IEasingFunction Out = new CubicEase { EasingMode = EasingMode.EaseOut };
     public static readonly IEasingFunction Back = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 };
 

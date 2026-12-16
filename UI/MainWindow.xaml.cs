@@ -34,6 +34,18 @@ public partial class MainWindow : Window
             _nav[i].Checked += (_, _) => Navigate(index, fromUser: true);
         }
         MinButton.Click += (_, _) => WindowState = WindowState.Minimized;
+        MaxButton.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        StateChanged += (_, _) =>
+        {
+            bool max = WindowState == WindowState.Maximized;
+            // a borderless maximized window spills a few pixels past the screen: keep content inside
+            Root.Margin = max ? new Thickness(7) : new Thickness(0);
+            MaxIcon.Data = Geometry.Parse(max ? "M2,0 L10,0 L10,8 M0,2 L8,2 L8,10 L0,10 Z" : "M0,0 L10,0 L10,10 L0,10 Z");
+            MaxButton.ToolTip = max ? "Restaurer" : "Agrandir";
+        };
+        // icons as real geometries (a string in Tag is not converted by every binding)
+        foreach (var nav in new[] { NavHome, NavClips, NavSettings, NavAbout })
+            if (nav.Tag is string data) nav.Tag = Geometry.Parse(data);
         CloseButton.Click += (_, _) => Close();
         SourceInitialized += (_, _) => StyleWindowFrame();
 

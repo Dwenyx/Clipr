@@ -132,7 +132,7 @@
               <Border x:Name="Bd" CornerRadius="10" Margin="0,2" Padding="14,0">
                 <Border.Background><SolidColorBrush Color="Transparent"/></Border.Background>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                  <Path x:Name="Icon" Data="{TemplateBinding Tag}" Width="21" Height="21" Stretch="Uniform"
+                  <Path x:Name="Icon" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Width="21" Height="21" Stretch="Uniform"
                         Stroke="{TemplateBinding Foreground}" StrokeThickness="1.9" StrokeLineJoin="Round"
                         StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5">
                     <Path.RenderTransform><ScaleTransform/></Path.RenderTransform>

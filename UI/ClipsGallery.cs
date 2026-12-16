@@ -45,16 +45,17 @@ public sealed class ClipsPage : UserControl
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 18) };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         actions.Children.Add(_folderTools);
-        var newFolder = Ui.Button("Nouveau dossier", "GhostButton", NewFolder, PlusIcon);
-        newFolder.Margin = new Thickness(10, 0, 0, 0);
+        var newFolder = Ui.IconButton(PlusIcon, "Nouveau dossier", NewFolder);
+        newFolder.Margin = new Thickness(8, 0, 0, 0);
         actions.Children.Add(newFolder);
-        var open = Ui.Button("Ouvrir", "GhostButton", OpenFolder, FolderIcon);
-        open.Margin = new Thickness(10, 0, 0, 0);
-        open.ToolTip = "Ouvrir dans l'Explorateur";
+        var open = Ui.IconButton(FolderIcon, "Ouvrir dans l'Explorateur", OpenFolder);
+        open.Margin = new Thickness(8, 0, 0, 0);
         actions.Children.Add(open);
         DockPanel.SetDock(actions, Dock.Right);
         header.Children.Add(actions);
-        var titles = new StackPanel();
+        var titles = new StackPanel { Margin = new Thickness(0, 0, 16, 0) };
+        _title.TextTrimming = TextTrimming.CharacterEllipsis;
+        _title.TextWrapping = TextWrapping.NoWrap;
         titles.Children.Add(_title);
         _count.Margin = new Thickness(0, 4, 0, 0);
         titles.Children.Add(_count);
@@ -72,6 +73,10 @@ public sealed class ClipsPage : UserControl
         _empty.Children.Add(_emptyText);
 
         var list = new StackPanel();
+        var stripTitle = Ui.Text("DOSSIERS ET FAVORIS", "H2");
+        stripTitle.Margin = new Thickness(2, 0, 0, 8);
+        stripTitle.ToolTip = "Reste appuyé sur un clip, puis glisse-le sur un dossier pour le ranger.";
+        list.Children.Add(stripTitle);
         list.Children.Add(_strip);
         var body = new Grid();
         body.Children.Add(_grid);
@@ -195,8 +200,9 @@ public sealed class ClipsPage : UserControl
         _folderTools.Children.Clear();
         if (_view == null || _view == "★") return;
         string folder = _view;
-        var rename = Ui.Button("Renommer", "GhostButton", () => RenameFolderInline(folder), "M4,20 L8,19 L19,8 L16,5 L5,16 Z");
-        var delete = Ui.Button("Supprimer le dossier", "GhostButton", () =>
+        var rename = Ui.IconButton("M4,20 L8,19 L19,8 L16,5 L5,16 Z M14,7 L17,10", "Renommer le dossier", () => RenameFolderInline(folder));
+        rename.Margin = new Thickness(8, 0, 0, 0);
+        var delete = Ui.IconButton("M5,7 L19,7 M10,7 L10,4.5 L14,4.5 L14,7 M7,7 L8,20 L16,20 L17,7", "Supprimer le dossier", () =>
         {
             try
             {
@@ -208,9 +214,8 @@ public sealed class ClipsPage : UserControl
             _view = null;
             Reload();
             (Window.GetWindow(this) as MainWindow)?.ShowToast("Dossier supprimé · ses clips sont revenus dans Mes clips", true);
-        }, "M5,7 L19,7 M10,7 L10,4.5 L14,4.5 L14,7 M7,7 L8,20 L16,20 L17,7");
-        delete.Margin = new Thickness(10, 0, 0, 0);
-        delete.ToolTip = "Les clips du dossier reviennent dans Mes clips, rien n'est perdu.";
+        }, "Rec");
+        delete.Margin = new Thickness(8, 0, 0, 0);
         _folderTools.Children.Add(rename);
         _folderTools.Children.Add(delete);
     }
@@ -223,7 +228,8 @@ public sealed class ClipsPage : UserControl
         int i = 0;
         if (_view != null)
         {
-            var back = Tile(BackIcon, "Mes clips", null, Ui.Brush("Text"), () => ShowView(null), out _);
+            var back = Tile(BackIcon, "Retour", null, Ui.Brush("Text"), () => ShowView(null), out _);
+            back.ToolTip = "Revenir à Mes clips (tu peux aussi y glisser un clip pour le sortir du dossier)";
             _dropTargets.Add((back, Root, null));
             AddTile(back, i++);
         }
