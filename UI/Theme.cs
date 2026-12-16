@@ -39,6 +39,25 @@ public static class Theme
     public static event Action? Changed;
 
     private static readonly Dictionary<string, SolidColorBrush> Shared = new();
+    private static readonly Dictionary<object, ColorBox> Boxes = new();
+
+    /// <summary>
+    /// Application resources freeze what is put in them, and a frozen brush can't change color.
+    /// A brush whose Color is data-bound can't be frozen, so each shared brush is bound to one of these.
+    /// </summary>
+    private sealed class ColorBox : System.ComponentModel.INotifyPropertyChanged
+    {
+        private Color _value;
+        public Color Value { get => _value; set { _value = value; PropertyChanged?.Invoke(this, new(nameof(Value))); } }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private static void Bind(DependencyObject target, DependencyProperty prop, Color c)
+    {
+        var box = new ColorBox { Value = c };
+        Boxes[target] = box;
+        System.Windows.Data.BindingOperations.SetBinding(target, prop, new System.Windows.Data.Binding(nameof(ColorBox.Value)) { Source = box, Mode = System.Windows.Data.BindingMode.OneWay });
+    }
     private static RadialGradientBrush? _glow;
     private static bool _stylesLoaded;
 
@@ -80,13 +99,15 @@ public static class Theme
             if (!Shared.TryGetValue(key, out var brush))
             {
                 brush = new SolidColorBrush(c);
+                Bind(brush, SolidColorBrush.ColorProperty, c);
                 Shared[key] = brush;
                 res[key] = brush;
             }
             else if (brush.IsFrozen)
             {
-                // something froze it (e.g. a sealed style): swap in a fresh brush, DynamicResource users follow
+                // something froze it anyway: swap in a fresh brush, DynamicResource users follow
                 brush = new SolidColorBrush(c);
+                Bind(brush, SolidColorBrush.ColorProperty, c);
                 Shared[key] = brush;
                 res[key] = brush;
             }
@@ -97,8 +118,12 @@ public static class Theme
         if (_glow == null)
         {
             _glow = new RadialGradientBrush { GradientOrigin = new Point(0.5, 0.5) };
-            _glow.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
-            _glow.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
+            var a = new GradientStop(Colors.Transparent, 0);
+            var b = new GradientStop(Colors.Transparent, 1);
+            Bind(a, GradientStop.ColorProperty, Colors.Transparent);
+            Bind(b, GradientStop.ColorProperty, Colors.Transparent);
+            _glow.GradientStops.Add(a);
+            _glow.GradientStops.Add(b);
             res["AccentGlow"] = _glow;
         }
         GlideStop(_glow.GradientStops[0], Color.FromArgb(0x2A, accent.R, accent.G, accent.B), animate);
@@ -117,22 +142,24 @@ public static class Theme
 
     private static readonly IEasingFunction Ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
 
-    private static void Glide(SolidColorBrush b, Color to, bool animate)
-    {
-        var from = b.Color;
-        b.BeginAnimation(SolidColorBrush.ColorProperty, null);
-        b.Color = to;
-        if (animate && from != to)
-            b.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(from, to, TimeSpan.FromMilliseconds(420)) { EasingFunction = Ease, FillBehavior = FillBehavior.Stop });
-    }
+    private static void Glide(SolidColorBrush b, Color to, bool animate) => GlideColor(b, SolidColorBrush.ColorProperty, to, animate);
 
-    private static void GlideStop(GradientStop g, Color to, bool animate)
+    private static void GlideStop(GradientStop g, Color to, bool animate) => GlideColor(g, GradientStop.ColorProperty, to, animate);
+
+    /// <summary>Sets the bound color; optionally animates from the old one. Never throws (worst case: no animation).</summary>
+    private static void GlideColor(Animatable target, DependencyProperty prop, Color to, bool animate)
     {
-        var from = g.Color;
-        g.BeginAnimation(GradientStop.ColorProperty, null);
-        g.Color = to;
-        if (animate && from != to)
-            g.BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(from, to, TimeSpan.FromMilliseconds(420)) { EasingFunction = Ease, FillBehavior = FillBehavior.Stop });
+        try
+        {
+            if (target.IsFrozen) return;
+            var from = (Color)target.GetValue(prop);
+            target.BeginAnimation(prop, null);
+            if (Boxes.TryGetValue(target, out var box)) box.Value = to;
+            else target.SetValue(prop, to);
+            if (animate && from != to)
+                target.BeginAnimation(prop, new ColorAnimation(from, to, TimeSpan.FromMilliseconds(420)) { EasingFunction = Ease, FillBehavior = FillBehavior.Stop });
+        }
+        catch (Exception ex) { Log.Write("Theme color: " + ex.Message); }
     }
 
     public static Color Parse(string? hex, string fallback = "#000000")

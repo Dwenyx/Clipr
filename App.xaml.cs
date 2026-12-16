@@ -18,6 +18,21 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        try { StartupCore(e); }
+        catch (Exception ex) { Fatal(ex); }
+    }
+
+    /// <summary>Never stay alive invisible in the background: log, tell the user, quit.</summary>
+    private void Fatal(Exception ex)
+    {
+        Log.Write("Startup failed: " + ex);
+        try { MessageBox.Show("Clipr n'a pas pu démarrer.\n\n" + ex.Message + "\n\nDétails dans %LOCALAPPDATA%\\Clipr\\log.txt", "Clipr", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
+        try { _tray?.Dispose(); _svc?.Dispose(); } catch { }
+        Shutdown(1);
+    }
+
+    private void StartupCore(StartupEventArgs e)
+    {
         DispatcherUnhandledException += (_, ex) => { Log.Write("UI exception: " + ex.Exception); ex.Handled = true; };
         AppDomain.CurrentDomain.UnhandledException += (_, ex) => Log.Write("Unhandled: " + ex.ExceptionObject);
         var args = e.Args.Select(a => a.ToLowerInvariant()).ToHashSet();
@@ -69,7 +84,11 @@ public partial class App : Application
         // The splash goes on screen first; the rest starts once it has been drawn.
         SplashWindow? splash = args.Contains("--tray") ? null : SplashWindow.Begin();
         _opening = splash != null;
-        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => StartApp(splash));
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+        {
+            try { StartApp(splash); }
+            catch (Exception ex) { Fatal(ex); }
+        });
     }
 
     private void StartApp(SplashWindow? splash)
