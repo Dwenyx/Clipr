@@ -13,7 +13,7 @@ def pack(src, dst, q):
     if os.path.exists(dst) and os.path.getmtime(dst) > os.path.getmtime(src): return
     open(dst, 'wb').write(brotli.compress(open(src, 'rb').read(), quality=q, lgwin=24))
 pack('out/app/Clipr.exe', 'out/payload/Clipr.exe.br', 9)
-pack(sys.argv[1], 'out/payload/ffmpeg.exe.br', 11)
+pack(sys.argv[1], 'out/payload/ffmpeg.exe.br', 9)
 PY
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true \
   -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none \

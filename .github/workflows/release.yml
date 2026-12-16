@@ -1,0 +1,32 @@
+# Push a tag like v0.4.0 (matching <Version> in Clipr.csproj): this builds Clipr-Setup.exe
+# and publishes it as a GitHub release. Every installed Clipr offers the update at next launch.
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Tools
+        run: pip install brotli
+      - name: Get ffmpeg (n8.1, works with NVIDIA drivers supporting NVENC SDK 13.0)
+        run: |
+          curl -sSL -o ff.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-8.1.zip
+          mkdir -p payload && unzip -q -j ff.zip '*/bin/ffmpeg.exe' -d payload
+      - name: Build installer
+        run: FFMPEG_EXE=payload/ffmpeg.exe ./build.sh
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -oP '(?<=<Version>)[^<]+' Clipr.csproj)
+          NOTES=$(git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" 2>/dev/null || true)
+          gh release create "v$VER" dist/Clipr-Setup.exe --title "Clipr $VER" --notes "${NOTES:-Clipr $VER}"
