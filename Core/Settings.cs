@@ -1,0 +1,106 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Win32;
+
+namespace Clipr;
+
+public enum Quality { Faible, Moyenne, Haute }
+
+public sealed class Settings
+{
+    public int ClipSeconds { get; set; } = 30;
+    public int Fps { get; set; } = 60;
+    public Quality Quality { get; set; } = Quality.Moyenne;
+    public int MonitorIndex { get; set; } = 0;
+    public bool RecordSystemAudio { get; set; } = true;
+    public Keys Hotkey { get; set; } = Keys.Alt | Keys.F10;
+    public string OutputFolder { get; set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Clipr");
+    public bool PlaySound { get; set; } = true;
+    public bool UiSounds { get; set; } = true;
+    public bool ShowOverlay { get; set; } = true;
+    public bool CloseHintShown { get; set; }
+    public Keys RecordHotkey { get; set; } = Keys.Alt | Keys.F9;
+    public string AccentHex { get; set; } = "#8B5CF6";
+    public string Theme { get; set; } = "Noir";
+    public string SoundPack { get; set; } = "Doux";
+    public int SoundVolume { get; set; } = 60;
+    public bool Animations { get; set; } = true;
+    /// <summary>Encoder found by auto-detection (h264_nvenc, h264_amf, h264_qsv or libx264). Empty = not detected yet.</summary>
+    public string Encoder { get; set; } = "";
+
+    private static string FilePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Clipr", "settings.json");
+
+    private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
+
+    public static Settings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), JsonOpts) ?? new Settings();
+        }
+        catch (Exception ex) { Log.Write("Settings load failed: " + ex.Message); }
+        return new Settings();
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOpts));
+    }
+
+    public Settings Clone() => JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(this, JsonOpts), JsonOpts)!;
+
+    /// <summary>True when a change requires restarting the capture process.</summary>
+    public bool CaptureDiffers(Settings o) =>
+        ClipSeconds != o.ClipSeconds || Fps != o.Fps || Quality != o.Quality ||
+        MonitorIndex != o.MonitorIndex || RecordSystemAudio != o.RecordSystemAudio || Encoder != o.Encoder;
+
+    // ---- Start with Windows (per-user, no admin rights) ----
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    public static bool StartWithWindows
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            return key?.GetValue("Clipr") is string;
+        }
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (value) key.SetValue("Clipr", $"\"{Environment.ProcessPath}\" --tray");
+            else key.DeleteValue("Clipr", false);
+        }
+    }
+
+    public static string HotkeyToText(Keys k)
+    {
+        var parts = new List<string>();
+        if (k.HasFlag(Keys.Control)) parts.Add("Ctrl");
+        if (k.HasFlag(Keys.Alt)) parts.Add("Alt");
+        if (k.HasFlag(Keys.Shift)) parts.Add("Maj");
+        var code = k & Keys.KeyCode;
+        if (code != Keys.None) parts.Add(KeyName(code));
+        return string.Join(" + ", parts);
+    }
+
+    private static string KeyName(Keys code) => code switch
+    {
+        >= Keys.D0 and <= Keys.D9 => ((int)(code - Keys.D0)).ToString(),
+        >= Keys.NumPad0 and <= Keys.NumPad9 => "Pavé " + (int)(code - Keys.NumPad0),
+        Keys.Space => "Espace",
+        Keys.PrintScreen => "Impr. écran",
+        Keys.Insert => "Inser",
+        Keys.Delete => "Suppr",
+        Keys.Home => "Début",
+        Keys.End => "Fin",
+        Keys.PageUp => "Page préc.",
+        Keys.PageDown => "Page suiv.",
+        Keys.Pause => "Pause",
+        Keys.Scroll => "Arrêt défil",
+        _ => code.ToString(),
+    };
+}

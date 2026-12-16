@@ -1,0 +1,308 @@
+using System.Globalization;
+using System.Text;
+
+namespace Clipr;
+
+/// <summary>
+/// Keeps the last N seconds of the screen in small 2-second files that are recycled in a loop
+/// (ffmpeg's segment muxer with segment_wrap), so disk use stays tiny and constant.
+/// Capture runs on the GPU (Desktop Duplication via ddagrab) and encoding on the GPU encoder when available.
+/// </summary>
+public sealed class ReplayBuffer : IDisposable
+{
+    private const int SegmentSeconds = 2;
+
+    private readonly string _ffmpeg;
+    private readonly Settings _s;
+    private readonly string _bufferDir = Path.Combine(Log.Dir, "buffer");
+    private string ListPath => Path.Combine(_bufferDir, "segments.csv");
+    private int _wrap;
+    private Process? _proc;
+    private AudioLoopback? _audio;
+    private readonly StringBuilder _lastErrors = new();
+    private bool _stopping;
+    private int _restartsInARow;
+    private readonly System.Threading.Timer _restartTimer;
+    private DateTime _startedAt;
+
+    public event Action<string>? Failed;
+    public bool Running => _proc is { HasExited: false };
+
+    public ReplayBuffer(string ffmpeg, Settings settings)
+    {
+        _ffmpeg = ffmpeg;
+        _s = settings;
+        _restartTimer = new System.Threading.Timer(_ => SafeStart(), null, Timeout.Infinite, Timeout.Infinite);
+    }
+
+    /// <summary>Video bitrate in kbit/s. 30 fps needs about 2/3 of the 60 fps bitrate.</summary>
+    private int Bitrate
+    {
+        get
+        {
+            int b = _s.Quality switch { Quality.Faible => 8000, Quality.Haute => 30000, _ => 15000 };
+            return _s.Fps >= 60 ? b : b * 2 / 3;
+        }
+    }
+
+    public void Start()
+    {
+        _stopping = false;
+        lock (_lastErrors) _lastErrors.Clear();
+        Directory.CreateDirectory(_bufferDir);
+        if (_rec != null) Harvest(); // keep what was recorded before a restart
+        _generation++;
+        foreach (var f in Directory.GetFiles(_bufferDir)) { try { File.Delete(f); } catch { } }
+
+        _audio = null;
+        if (_s.RecordSystemAudio)
+        {
+            try { _audio = new AudioLoopback(); }
+            catch (Exception ex) { Log.Write("Audio unavailable, video only: " + ex.Message); }
+        }
+
+        int fps = _s.Fps;
+        int gop = fps * SegmentSeconds;
+        int wrap = _wrap = (int)Math.Ceiling(_s.ClipSeconds / (double)SegmentSeconds) + 4;
+
+        var a = new StringBuilder("-hide_banner -loglevel warning ");
+        if (_audio != null)
+            a.Append($"{_audio.FfmpegInputFormat} -i \"{_audio.PipePath}\" ");
+        a.Append($"-filter_complex \"ddagrab=output_idx={_s.MonitorIndex}:framerate={fps}:draw_mouse=1,{Ffmpeg.PrepFilter(_s.Encoder)}[v]\" ");
+        a.Append("-map \"[v]\" ");
+        if (_audio != null) a.Append("-map 0:a -c:a aac -b:a 160k ");
+        a.Append(Ffmpeg.EncoderArgs(_s.Encoder, Bitrate, gop)).Append(' ');
+        a.Append($"-force_key_frames \"expr:gte(t,n_forced*{SegmentSeconds})\" ");
+        a.Append($"-f segment -segment_time {SegmentSeconds} -segment_wrap {wrap} -segment_format mpegts -reset_timestamps 1 ");
+        a.Append($"-segment_list \"{ListPath}\" -segment_list_type csv -segment_list_size {wrap} ");
+        a.Append($"\"{Path.Combine(_bufferDir, "buf_%03d.ts")}\"");
+
+        var psi = new ProcessStartInfo(_ffmpeg, a.ToString())
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardError = true,
+        };
+        Log.Write("Start: ffmpeg " + psi.Arguments);
+
+        var audio = _audio;
+        audio?.Start();
+        var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
+        p.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data == null) return;
+            lock (_lastErrors)
+            {
+                _lastErrors.AppendLine(e.Data);
+                if (_lastErrors.Length > 4000) _lastErrors.Remove(0, _lastErrors.Length - 4000);
+            }
+        };
+        p.Exited += (sender, e) => { audio?.Dispose(); OnExited(sender, e); };
+        p.Start();
+        Job.Add(p);
+        p.BeginErrorReadLine();
+        try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
+        _proc = p;
+        _startedAt = DateTime.UtcNow;
+    }
+
+    private void SafeStart()
+    {
+        try { if (!_stopping) Start(); }
+        catch (Exception ex) { Log.Write("Restart failed: " + ex); Failed?.Invoke(ex.Message); }
+    }
+
+    private void OnExited(object? sender, EventArgs e)
+    {
+        if (_stopping) return;
+
+        string errs;
+        lock (_lastErrors) errs = _lastErrors.ToString();
+        Log.Write($"ffmpeg stopped unexpectedly (code {((Process)sender!).ExitCode}):\n{errs}");
+
+        // Screen mode changes (resolution, UAC prompt, exclusive fullscreen) can stop the capture: restart it.
+        if ((DateTime.UtcNow - _startedAt).TotalSeconds > 30) _restartsInARow = 0;
+        _restartsInARow++;
+        if (_restartsInARow > 5)
+        {
+            Failed?.Invoke("La capture s'arrête en boucle. Détails dans " + Path.Combine(Log.Dir, "log.txt"));
+            return;
+        }
+        _restartTimer.Change(2000 * _restartsInARow, Timeout.Infinite);
+    }
+
+    public void Stop()
+    {
+        _stopping = true;
+        _restartTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        var p = _proc;
+        _proc = null;
+        if (p != null && !p.HasExited)
+        {
+            try { p.StandardInput.Write('q'); p.StandardInput.Flush(); } catch { }
+            if (!p.WaitForExit(3000)) { try { p.Kill(true); } catch { } }
+        }
+        p?.Dispose();
+        _audio?.Dispose(); // also disposed by the exit handler; Dispose is idempotent
+        _audio = null;
+    }
+
+    /// <summary>Joins the most recent segments into an MP4 (no re-encoding, takes about a second).</summary>
+    public string SaveClip()
+    {
+        if (!Running) throw new InvalidOperationException("La capture n'est pas active.");
+
+        // ffmpeg keeps an ordered list of finished segments; the one being written is the next index.
+        var finished = ReadSegmentList();
+        var segments = new List<string>();
+        int needed = (int)Math.Ceiling(_s.ClipSeconds / (double)SegmentSeconds);
+        segments.AddRange(finished.Skip(Math.Max(0, finished.Count - needed)));
+        string current = CurrentSegment(finished);
+        if (File.Exists(current) && new FileInfo(current).Length > 0 && !segments.Contains(current))
+            segments.Add(current);
+        if (segments.Count == 0) throw new InvalidOperationException("Rien à sauvegarder pour l'instant.");
+        return Join(segments, "Clip");
+    }
+
+    /// <summary>Joins .ts pieces into an MP4 without re-encoding.</summary>
+    private string Join(List<string> pieces, string prefix)
+    {
+        var listPath = Path.Combine(Log.Dir, $"concat_{prefix}.txt");
+        File.WriteAllLines(listPath, pieces.Select(f => $"file '{f.Replace("'", "'\\''")}'"));
+
+        Directory.CreateDirectory(_s.OutputFolder);
+        string name = prefix + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", CultureInfo.InvariantCulture) + ".mp4";
+        string outPath = Path.Combine(_s.OutputFolder, name);
+
+        string args = $"-hide_banner -loglevel error -nostdin -y -f concat -safe 0 -i \"{listPath}\" " +
+                      $"-c copy -bsf:a aac_adtstoasc -movflags +faststart \"{outPath}\"";
+        var (code, err) = Ffmpeg.Run(_ffmpeg, args, 10 * 60_000);
+        if (code != 0 || !File.Exists(outPath))
+        {
+            Log.Write($"Save failed ({code}): {err}");
+            throw new IOException("La sauvegarde a échoué. Détails dans le journal.");
+        }
+        return outPath;
+    }
+
+    private sealed record Entry(string Path, double Start, double End);
+
+    private List<Entry> ReadEntries()
+    {
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                using var fs = new FileStream(ListPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(fs);
+                var list = new List<Entry>();
+                foreach (var line in reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    var parts = line.Split(',');
+                    if (parts.Length < 3 || !parts[0].StartsWith("buf_") || !parts[0].EndsWith(".ts")) continue;
+                    if (!double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var st)) continue;
+                    if (!double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var en)) continue;
+                    list.Add(new Entry(Path.Combine(_bufferDir, parts[0]), st, en));
+                }
+                if (list.Count > 0) return list;
+            }
+            catch (IOException) { }
+            Thread.Sleep(50); // ffmpeg may be rewriting the list right now
+        }
+        return new List<Entry>();
+    }
+
+    private List<string> ReadSegmentList() => ReadEntries().Select(e => e.Path).ToList();
+
+    private string CurrentSegment(List<string> finished) => finished.Count == 0
+        ? Path.Combine(_bufferDir, "buf_000.ts")
+        : Path.Combine(_bufferDir, $"buf_{(SegmentIndex(finished[^1]) + 1) % _wrap:000}.ts");
+
+    // ---------------- Free recording ----------------
+    // No second capture: while recording, every finished 2-second piece of the replay buffer
+    // is copied aside before it gets recycled, then everything is joined on stop.
+
+    private sealed class Recording
+    {
+        public required string Dir;
+        public required double StartAt;
+        public required int Generation;
+        public readonly HashSet<string> Copied = new();
+        public int Count;
+        public readonly DateTime Began = DateTime.UtcNow;
+        public System.Threading.Timer? Timer;
+    }
+
+    private Recording? _rec;
+    private int _generation;
+    private readonly object _recGate = new();
+
+    public bool IsRecording => _rec != null;
+    public TimeSpan RecordingElapsed => _rec == null ? TimeSpan.Zero : DateTime.UtcNow - _rec.Began;
+
+    public void StartRecording()
+    {
+        if (!Running) throw new InvalidOperationException("La capture n'est pas active.");
+        if (_rec != null) return;
+        var entries = ReadEntries();
+        var dir = Path.Combine(Log.Dir, "recording", DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        Directory.CreateDirectory(dir);
+        _rec = new Recording
+        {
+            Dir = dir,
+            StartAt = entries.Count > 0 ? entries[^1].End - 0.01 : -1, // the segment being written now
+            Generation = _generation,
+        };
+        _rec.Timer = new System.Threading.Timer(_ => { try { Harvest(); } catch (Exception ex) { Log.Write("Harvest: " + ex.Message); } }, null, 500, 500);
+    }
+
+    private void Harvest()
+    {
+        lock (_recGate)
+        {
+            var rec = _rec;
+            if (rec == null) return;
+            foreach (var e in ReadEntries())
+            {
+                string key = $"{_generation}|{e.Start:0.000}";
+                if (rec.Copied.Contains(key)) continue;
+                if (_generation == rec.Generation && e.Start < rec.StartAt) continue;
+                if (!File.Exists(e.Path)) continue;
+                File.Copy(e.Path, Path.Combine(rec.Dir, $"rec_{rec.Count++:00000}.ts"), true);
+                rec.Copied.Add(key);
+            }
+        }
+    }
+
+    /// <summary>Stops the free recording and writes the MP4. Returns its path.</summary>
+    public string StopRecording()
+    {
+        var rec = _rec ?? throw new InvalidOperationException("Aucun enregistrement en cours.");
+        rec.Timer?.Dispose();
+        Harvest();
+        lock (_recGate)
+        {
+            _rec = null;
+            // last, partial piece: the segment being written right now
+            var current = CurrentSegment(ReadSegmentList());
+            if (File.Exists(current) && new FileInfo(current).Length > 0)
+                File.Copy(current, Path.Combine(rec.Dir, $"rec_{rec.Count++:00000}.ts"), true);
+        }
+        var pieces = Directory.GetFiles(rec.Dir, "rec_*.ts").OrderBy(f => f, StringComparer.Ordinal).ToList();
+        if (pieces.Count == 0) throw new InvalidOperationException("L'enregistrement est vide.");
+        string outPath = Join(pieces, "Enregistrement");
+        try { Directory.Delete(rec.Dir, true); } catch { }
+        return outPath;
+    }
+
+    private static int SegmentIndex(string path) =>
+        int.Parse(Path.GetFileNameWithoutExtension(path).AsSpan(4), CultureInfo.InvariantCulture);
+
+    public void Dispose()
+    {
+        Stop();
+        _restartTimer.Dispose();
+    }
+}

@@ -1,0 +1,73 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace Clipr.UI;
+
+public sealed class AboutPage : UserControl
+{
+    public AboutPage(ClipService svc)
+    {
+        var root = new StackPanel();
+        root.Children.Add(Ui.Text("À propos", "H1"));
+
+        var logo = Ui.Logo(64, background: true, animate: true);
+        var head = new StackPanel { Orientation = Orientation.Horizontal };
+        head.Children.Add(logo);
+        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0) };
+        var name = Ui.Text("Clipr", "Body", 22);
+        name.FontWeight = FontWeights.SemiBold;
+        names.Children.Add(name);
+        names.Children.Add(Ui.Text("Version " + Installer.Version, "Sub"));
+        head.Children.Add(names);
+
+        var card = new StackPanel();
+        card.Children.Add(head);
+        var p = Ui.Text("Clipr garde en mémoire les dernières secondes de ton écran et les sauve d'une touche. " +
+                        "La capture et l'encodage passent par ta carte graphique : ton processeur reste libre pour tes jeux.", "Sub", 14);
+        p.Margin = new Thickness(0, 18, 0, 0);
+        p.MaxWidth = 560;
+        p.HorizontalAlignment = HorizontalAlignment.Left;
+        card.Children.Add(p);
+
+        var credits = Ui.Text("Sons : « Interface Sounds » et « UI Audio » par Kenney (kenney.nl), licence CC0. " +
+                              "Capture et encodage : FFmpeg. Audio : NAudio.", "Sub", 12.5);
+        credits.Margin = new Thickness(0, 14, 0, 0);
+        card.Children.Add(credits);
+        var c = Ui.Card(card, new Thickness(26));
+        c.Margin = new Thickness(0, 24, 0, 0);
+        root.Children.Add(c);
+
+        var tools = new WrapPanel { Margin = new Thickness(0, 18, 0, 0) };
+        var log = Ui.Button("Ouvrir le journal", "GhostButton", () =>
+        {
+            var f = System.IO.Path.Combine(Log.Dir, "log.txt");
+            if (File.Exists(f)) Process.Start(new ProcessStartInfo(f) { UseShellExecute = true });
+        });
+        var uninstall = Ui.Button("Désinstaller Clipr", "GhostButton", () =>
+        {
+            if (Installer.IsRunningInstalled)
+                Process.Start(new ProcessStartInfo(Installer.CurrentExe, "--uninstall") { UseShellExecute = false });
+        });
+        uninstall.Margin = new Thickness(10, 0, 0, 0);
+        uninstall.Visibility = Installer.IsRunningInstalled ? Visibility.Visible : Visibility.Collapsed;
+        TextBlock? updateLabel = null;
+        var check = Ui.Button("Rechercher une mise à jour", "GhostButton", async () =>
+        {
+            updateLabel!.Text = "Recherche…";
+            bool found = await ((App)Application.Current).CheckForUpdateAsync(silent: false, delayMs: 0);
+            updateLabel.Text = found ? "Mise à jour trouvée (à gauche)" : "Tu as la dernière version";
+        });
+        updateLabel = (TextBlock)((StackPanel)check.Content).Children[^1];
+        check.Margin = new Thickness(0, 0, 10, 0);
+        tools.Children.Add(check);
+        tools.Children.Add(log);
+        tools.Children.Add(uninstall);
+        root.Children.Add(tools);
+
+        Content = root;
+        Ui.Enter(c, 0);
+        Ui.Enter(tools, 80);
+    }
+}

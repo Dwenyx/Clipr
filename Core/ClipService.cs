@@ -1,0 +1,257 @@
+using System.Windows.Threading;
+
+namespace Clipr;
+
+public enum CaptureState { Starting, Downloading, Detecting, Recording, Paused, Error }
+
+/// <summary>The engine behind the UI: replay buffer, hotkey and state. Lives for the whole session.</summary>
+public sealed class ClipService : IDisposable
+{
+    private readonly Dispatcher _ui;
+    private readonly Hotkey _hotkey = new();
+    private const int SaveId = 1, RecordId = 2;
+    private bool _restartAfterRecording;
+    private ReplayBuffer? _buffer;
+    private string? _ffmpeg;
+    private bool _ready;
+    private DispatcherTimer? _restartDebounce;
+
+    public Settings Settings { get; private set; } = Settings.Load();
+    public CaptureState State { get; private set; } = CaptureState.Starting;
+    public string StatusDetail { get; private set; } = "";
+    public bool IsSaving { get; private set; }
+    public string? FfmpegPath => _ffmpeg;
+    public double DownloadProgress { get; private set; }
+
+    public event Action? StateChanged;
+    public event Action? SaveStarted;
+    /// <summary>(path, isFreeRecording)</summary>
+    public event Action<string, bool>? ClipSaved;
+    public event Action? RecordingChanged;
+
+    public bool IsRecording => _buffer?.IsRecording == true;
+    public TimeSpan RecordingElapsed => _buffer?.RecordingElapsed ?? TimeSpan.Zero;
+    public bool IsFinishingRecording { get; private set; }
+    public event Action<string>? ErrorRaised;
+
+    public ClipService(Dispatcher ui)
+    {
+        _ui = ui;
+        Sounds.Configure(Settings);
+        _hotkey.Pressed += id => { if (id == SaveId) SaveClip(); else if (id == RecordId) ToggleRecording(); };
+        RegisterHotkey();
+    }
+
+    public async Task InitAsync()
+    {
+        try
+        {
+            _ffmpeg = Ffmpeg.Find();
+            if (_ffmpeg == null)
+            {
+                SetState(CaptureState.Downloading, "Téléchargement du moteur vidéo…");
+                var progress = new Progress<(long done, long total)>(p =>
+                {
+                    DownloadProgress = p.total > 0 ? (double)p.done / p.total : 0;
+                    SetState(CaptureState.Downloading, $"Téléchargement du moteur vidéo… {DownloadProgress:P0}");
+                });
+                _ffmpeg = await Ffmpeg.DownloadAsync(progress, CancellationToken.None);
+            }
+
+            // No encoder yet, or stuck on the CPU one (e.g. after a driver or engine update): try the GPU again.
+            if (string.IsNullOrEmpty(Settings.Encoder) || Settings.Encoder == "libx264")
+            {
+                SetState(CaptureState.Detecting, "Détection de ta carte graphique…");
+                var exe = _ffmpeg;
+                int monitor = Settings.MonitorIndex;
+                Settings.Encoder = await Task.Run(() => Ffmpeg.DetectEncoder(exe, monitor));
+                if (Settings.Encoder == "")
+                {
+                    SetState(CaptureState.Error, "Impossible de capturer l'écran.");
+                    RaiseError("Impossible de capturer l'écran. Le journal est dans " + Path.Combine(Log.Dir, "log.txt"));
+                    return;
+                }
+                Settings.Save();
+            }
+
+            _ready = true;
+            if (State != CaptureState.Paused) StartCapture(playSound: false);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Init failed: " + ex);
+            SetState(CaptureState.Error, "Démarrage impossible.");
+            RaiseError("Démarrage impossible : " + ex.Message);
+        }
+    }
+
+    private void StartCapture(bool playSound)
+    {
+        StopCapture();
+        if (!_ready || _ffmpeg == null) return;
+        try
+        {
+            _buffer = new ReplayBuffer(_ffmpeg, Settings);
+            _buffer.Failed += msg => _ui.BeginInvoke(() =>
+            {
+                SetState(CaptureState.Error, "La capture s'est arrêtée.");
+                RaiseError(msg);
+            });
+            _buffer.Start();
+            SetState(CaptureState.Recording, "");
+            if (playSound) Sounds.Play(Sfx.Start);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Start failed: " + ex);
+            SetState(CaptureState.Error, "La capture n'a pas pu démarrer.");
+            RaiseError("La capture n'a pas pu démarrer : " + ex.Message);
+        }
+    }
+
+    private void StopCapture()
+    {
+        if (_buffer?.IsRecording == true) FinishRecording(_buffer, wait: true);
+        _buffer?.Dispose();
+        _buffer = null;
+    }
+
+    public void SetPaused(bool paused)
+    {
+        if (paused == (State == CaptureState.Paused)) return;
+        if (!paused && !_ready) { SetState(CaptureState.Starting, ""); return; }
+        if (paused)
+        {
+            StopCapture();
+            SetState(CaptureState.Paused, "");
+            Sounds.Play(Sfx.Pause);
+        }
+        else
+        {
+            SetState(CaptureState.Starting, "");
+            StartCapture(playSound: true);
+        }
+    }
+
+    public void SaveClip()
+    {
+        if (IsSaving || _buffer == null || State != CaptureState.Recording) return;
+        IsSaving = true;
+        SaveStarted?.Invoke();
+        var buffer = _buffer;
+        var ffmpeg = _ffmpeg!;
+        Task.Run(() =>
+        {
+            Thread.Sleep(1000); // include the moment the key was pressed
+            var path = buffer.SaveClip();
+            try { ClipLibrary.EnsureThumbnail(ffmpeg, path); } catch { }
+            return path;
+        }).ContinueWith(t => _ui.BeginInvoke(() =>
+        {
+            IsSaving = false;
+            if (t.IsFaulted)
+            {
+                RaiseError(t.Exception!.GetBaseException().Message);
+                return;
+            }
+            Sounds.Play(Sfx.Saved);
+            ClipSaved?.Invoke(t.Result, false);
+        }));
+    }
+
+    public void ToggleRecording()
+    {
+        if (_buffer == null || State != CaptureState.Recording || IsFinishingRecording) return;
+        if (_buffer.IsRecording) { FinishRecording(_buffer, wait: false); return; }
+        try
+        {
+            _buffer.StartRecording();
+            Sounds.Play(Sfx.RecStart);
+            RecordingChanged?.Invoke();
+            StateChanged?.Invoke();
+        }
+        catch (Exception ex) { RaiseError(ex.Message); }
+    }
+
+    private void FinishRecording(ReplayBuffer buffer, bool wait)
+    {
+        IsFinishingRecording = true;
+        Sounds.Play(Sfx.RecStop);
+        RecordingChanged?.Invoke();
+        var ffmpeg = _ffmpeg!;
+        var task = Task.Run(() =>
+        {
+            Thread.Sleep(600); // let the last frames reach the disk
+            var path = buffer.StopRecording();
+            try { ClipLibrary.EnsureThumbnail(ffmpeg, path); } catch { }
+            return path;
+        });
+        if (wait) { try { task.Wait(); } catch { } }
+        task.ContinueWith(t => _ui.BeginInvoke(() =>
+        {
+            IsFinishingRecording = false;
+            if (_restartAfterRecording && !wait) { _restartAfterRecording = false; StartCapture(playSound: false); }
+            RecordingChanged?.Invoke();
+            StateChanged?.Invoke();
+            if (t.IsFaulted) { RaiseError(t.Exception!.GetBaseException().Message); return; }
+            ClipSaved?.Invoke(t.Result, true);
+        }));
+    }
+
+    /// <summary>Applies new settings; capture restarts (debounced) only when needed.</summary>
+    public void ApplySettings(Settings updated, bool redetect = false)
+    {
+        var old = Settings;
+        Settings = updated;
+        Sounds.Configure(updated);
+        if (redetect || old.MonitorIndex != updated.MonitorIndex) Settings.Encoder = "";
+        Settings.Save();
+        if (old.Hotkey != updated.Hotkey || old.RecordHotkey != updated.RecordHotkey) RegisterHotkey();
+
+        if (Settings.Encoder == "")
+        {
+            _ready = false;
+            StopCapture();
+            _ = InitAsync();
+            return;
+        }
+        if (updated.CaptureDiffers(old) && IsRecording) _restartAfterRecording = true;
+        else if (updated.CaptureDiffers(old) && State is CaptureState.Recording or CaptureState.Error)
+        {
+            _restartDebounce?.Stop();
+            _restartDebounce = new DispatcherTimer(TimeSpan.FromMilliseconds(700), DispatcherPriority.Normal,
+                (_, _) => { _restartDebounce!.Stop(); StartCapture(playSound: false); }, _ui);
+            _restartDebounce.Start();
+        }
+        StateChanged?.Invoke();
+    }
+
+    public void SuspendHotkey() => _hotkey.UnregisterAll();
+    public void RegisterHotkey()
+    {
+        if (!_hotkey.Register(SaveId, Settings.Hotkey))
+            RaiseError($"Le raccourci {Settings.HotkeyToText(Settings.Hotkey)} est déjà utilisé par une autre app. Choisis-en un autre dans les paramètres.");
+        if (Settings.RecordHotkey != Settings.Hotkey && !_hotkey.Register(RecordId, Settings.RecordHotkey))
+            RaiseError($"Le raccourci {Settings.HotkeyToText(Settings.RecordHotkey)} est déjà utilisé par une autre app.");
+    }
+
+    private void SetState(CaptureState s, string detail)
+    {
+        State = s;
+        StatusDetail = detail;
+        StateChanged?.Invoke();
+    }
+
+    private void RaiseError(string msg)
+    {
+        Log.Write("Error: " + msg);
+        Sounds.Play(Sfx.Error);
+        ErrorRaised?.Invoke(msg);
+    }
+
+    public void Dispose()
+    {
+        StopCapture();
+        _hotkey.Dispose();
+    }
+}

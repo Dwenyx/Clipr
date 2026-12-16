@@ -1,0 +1,53 @@
+# Clipr – enregistreur de clips léger pour Windows
+
+Clipr garde en permanence les **30 dernières secondes** de ton écran (avec le son du PC).
+Quand il se passe un truc cool, appuie sur **Alt + F10** : le clip est sauvegardé en MP4 dans `Vidéos\Clipr`.
+Pour filmer librement, appuie sur **Alt + F9** pour démarrer, puis encore une fois pour arrêter.
+
+## Installation
+
+1. Télécharge **`Clipr-Setup.exe`** et lance-le. Tout est dedans (l'app et son moteur vidéo) : rien d'autre à télécharger.
+   Windows peut afficher « Windows a protégé votre ordinateur » (l'app n'est pas encore signée) : clique **Informations complémentaires**, puis **Exécuter quand même**.
+2. Le logo s'anime au centre de l'écran, puis l'installateur s'ouvre : choisis tes options et clique **Installer**.
+   Pas besoin des droits administrateur : Clipr s'installe dans `%LOCALAPPDATA%\Programs\Clipr`.
+3. Clique **Lancer Clipr**. Tu peux ensuite supprimer `Clipr-Setup.exe`.
+
+Pour mettre à jour : lance la nouvelle version de `Clipr-Setup.exe`, elle remplace l'ancienne.
+Pour désinstaller : Paramètres Windows → Applications → Clipr → Désinstaller (ou À propos → Désinstaller dans l'app). Tes clips sont conservés.
+
+## L'app
+
+- **Accueil** : l'indicateur pulse quand la capture tourne, boutons « Sauver un clip », « Enregistrer » (chrono en direct, indicateur rouge) et « Pause », derniers clips.
+- **Mes clips** : galerie (les enregistrements libres ont une étiquette REC) avec aperçus et durée. Clic pour regarder, boutons au survol pour afficher dans le dossier ou mettre à la corbeille.
+- **Paramètres** : couleur d'accent (violet par défaut, 9 choix), fond (Noir, Graphite, Minuit), animations on/off, durée du clip, fluidité, qualité, écran, son du PC, deux raccourcis, dossier, sons (style Doux ou Mécanique, volume), notification à l'écran, lancement avec Windows. Tout s'applique tout de suite.
+- Fermer la fenêtre ne coupe pas Clipr : il continue près de l'horloge (clic sur l'icône pour rouvrir, clic droit pour le menu).
+- Quand un clip est sauvé en jeu, une petite carte apparaît en bas à droite avec un son (désactivables).
+
+## Enregistrement libre
+
+L'enregistrement libre ne lance pas de deuxième capture : Clipr met simplement de côté les morceaux de 2 s déjà encodés au fur et à mesure, puis les assemble quand tu arrêtes. Ça ne coûte donc presque rien de plus. Le début peut inclure jusqu'à 2 s avant l'appui.
+
+## Pourquoi c'est léger
+
+- **Capture et encodage sur la carte graphique** (NVIDIA NVENC, AMD AMF ou Intel Quick Sync) : le processeur ne travaille presque pas.
+- **Pas de ré-encodage à la sauvegarde** : le clip est assemblé à partir de morceaux de 2 s déjà prêts.
+- **Espace disque fixe** : le tampon tourne en boucle (environ 70 Mo pour 30 s en qualité moyenne).
+- **Fenêtre fermée = interface libérée** : en arrière-plan il ne reste que la capture, les animations ne tournent que quand la fenêtre est ouverte.
+
+## Limites connues
+
+- Le son capturé est celui de la sortie audio par défaut au démarrage. Si tu changes de casque, fais Pause puis Reprendre.
+- Pas encore de micro.
+- Le plein écran « exclusif » peut couper la capture un instant (Clipr la relance seul). Le mode « fenêtré sans bordure » marche le mieux et permet d'afficher la notification.
+- Journal en cas de souci : `%LOCALAPPDATA%\Clipr\log.txt` (bouton dans À propos).
+
+## Crédits
+
+- Sons : « Interface Sounds » et « UI Audio » de Kenney (kenney.nl), licence CC0 (domaine public). Les licences sont dans `source/Assets/Sounds/`.
+- Logo : original, fait pour Clipr (`Clipr-logo.png`).
+- Capture et encodage : FFmpeg. Audio : NAudio.
+
+## Code source
+
+Dossier `source/` : C# / .NET 8 WPF + NAudio (son) + ffmpeg (capture et encodage).
+Compiler l'installateur : `FFMPEG_EXE=chemin/vers/ffmpeg.exe ./build.sh` (produit `dist/Clipr-Setup.exe`).

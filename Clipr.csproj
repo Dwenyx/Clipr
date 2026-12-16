@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <ApplicationIcon>Assets\Clipr.ico</ApplicationIcon>
+    <AssemblyName>Clipr</AssemblyName>
+    <RootNamespace>Clipr</RootNamespace>
+    <Version>0.4.0</Version>
+    <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\Clipr.ico" />
+    <EmbeddedResource Include="Assets\Sounds\*.wav" LogicalName="Clipr.Sounds.%(Filename).wav" />
+    <EmbeddedResource Include="Assets\Clipr.ico" LogicalName="Clipr.Clipr.ico" />
+  </ItemGroup>
+  <!-- Setup build: same app, but always the installer, carrying the real app + ffmpeg (Brotli) inside. -->
+  <PropertyGroup Condition="'$(SetupBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);SETUP</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(SetupBuild)' == 'true'">
+    <EmbeddedResource Include="$(PayloadDir)\Clipr.exe.br" LogicalName="Payload.Clipr.exe.br" />
+    <EmbeddedResource Include="$(PayloadDir)\ffmpeg.exe.br" LogicalName="Payload.ffmpeg.exe.br" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+  </ItemGroup>
+</Project>
