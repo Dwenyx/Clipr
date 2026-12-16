@@ -12,15 +12,22 @@ public sealed class ClipItem : INotifyPropertyChanged
         Path = f.FullName;
         Created = f.LastWriteTime;
         SizeBytes = f.Length;
+        _favorite = ClipLibrary.IsFavorite(Path);
     }
 
     public string Path { get; }
+    public string FileTitle => System.IO.Path.GetFileNameWithoutExtension(Path);
+    /// <summary>True while the file still has the automatic name (then the date is shown as title).</summary>
+    public bool HasAutoName => System.Text.RegularExpressions.Regex.IsMatch(FileTitle, @"^(Clip|Enregistrement) \d{4}-\d\d-\d\d \d\d-\d\d-\d\d( \(\d+\))?$");
+
+    private bool _favorite;
+    public bool IsFavorite { get => _favorite; set { _favorite = value; Changed(); } }
     /// <summary>Free recordings are saved as "Enregistrement …", replay clips as "Clip …".</summary>
     public bool IsRecording => System.IO.Path.GetFileName(Path).StartsWith("Enregistrement", StringComparison.OrdinalIgnoreCase);
     public DateTime Created { get; }
     public long SizeBytes { get; }
 
-    public string Title => Created.Date == DateTime.Today
+    public string Title => !HasAutoName ? FileTitle : Created.Date == DateTime.Today
         ? "Aujourd'hui, " + Created.ToString("HH:mm", CultureInfo.InvariantCulture)
         : Created.Date == DateTime.Today.AddDays(-1)
             ? "Hier, " + Created.ToString("HH:mm", CultureInfo.InvariantCulture)
@@ -44,6 +51,7 @@ public static class ClipLibrary
     private static readonly string ThumbDir = System.IO.Path.Combine(Log.Dir, "thumbs");
     private static readonly SemaphoreSlim OneAtATime = new(1);
 
+    /// <summary>Clips directly in this folder, newest first.</summary>
     public static List<ClipItem> List(string folder)
     {
         if (!Directory.Exists(folder)) return new List<ClipItem>();
@@ -51,6 +59,172 @@ public static class ClipLibrary
             .OrderByDescending(f => f.LastWriteTime)
             .Select(f => new ClipItem(f))
             .ToList();
+    }
+
+    /// <summary>Clips in the folder and in its sub-folders (the user's collections), newest first.</summary>
+    public static List<ClipItem> ListAll(string root)
+    {
+        if (!Directory.Exists(root)) return new List<ClipItem>();
+        var files = new DirectoryInfo(root).GetFiles("*.mp4").ToList();
+        foreach (var d in FolderInfos(root)) { try { files.AddRange(d.GetFiles("*.mp4")); } catch { } }
+        return files.OrderByDescending(f => f.LastWriteTime).Select(f => new ClipItem(f)).ToList();
+    }
+
+    public static List<ClipItem> Favorites(string root) => ListAll(root).Where(c => c.IsFavorite).ToList();
+
+    private static IEnumerable<DirectoryInfo> FolderInfos(string root) =>
+        new DirectoryInfo(root).GetDirectories()
+            .Where(d => !d.Attributes.HasFlag(FileAttributes.Hidden) && !d.Name.StartsWith('.'));
+
+    /// <summary>The user's folders (collections) inside the clips folder, sorted by name.</summary>
+    public static List<string> Folders(string root)
+    {
+        if (!Directory.Exists(root)) return new List<string>();
+        try { return FolderInfos(root).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).Select(d => d.FullName).ToList(); }
+        catch { return new List<string>(); }
+    }
+
+    public static int CountIn(string folder)
+    {
+        try { return Directory.Exists(folder) ? Directory.GetFiles(folder, "*.mp4").Length : 0; } catch { return 0; }
+    }
+
+    /// <summary>Raised (UI thread) after a rename, a move, a folder change or a favorite toggle.</summary>
+    public static event Action? Changed;
+
+    // ---------------- favorites ----------------
+
+    private static readonly string FavFile = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Clipr", "favorites.json");
+    private static HashSet<string>? _favs;
+
+    private static HashSet<string> Favs
+    {
+        get
+        {
+            if (_favs != null) return _favs;
+            _favs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (File.Exists(FavFile))
+                    foreach (var p in System.Text.Json.JsonSerializer.Deserialize<List<string>>(File.ReadAllText(FavFile)) ?? new()) _favs.Add(p);
+            }
+            catch (Exception ex) { Log.Write("Favorites: " + ex.Message); }
+            return _favs;
+        }
+    }
+
+    private static void SaveFavs()
+    {
+        try
+        {
+            Favs.RemoveWhere(p => !File.Exists(p));
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(FavFile)!);
+            File.WriteAllText(FavFile, System.Text.Json.JsonSerializer.Serialize(Favs.ToList()));
+        }
+        catch (Exception ex) { Log.Write("Favorites save: " + ex.Message); }
+    }
+
+    public static bool IsFavorite(string path) => Favs.Contains(path);
+
+    public static void SetFavorite(ClipItem item, bool on)
+    {
+        if (on) Favs.Add(item.Path); else Favs.Remove(item.Path);
+        SaveFavs();
+        item.IsFavorite = on;
+        Changed?.Invoke();
+    }
+
+    // ---------------- rename / move / folders ----------------
+
+    private static readonly char[] Bad = System.IO.Path.GetInvalidFileNameChars();
+
+    public static string CleanName(string name)
+    {
+        var clean = new string(name.Trim().Select(c => Bad.Contains(c) ? ' ' : c).ToArray()).Trim().TrimEnd('.');
+        return clean.Length > 120 ? clean[..120] : clean;
+    }
+
+    private static string Unique(string dir, string name, string ext)
+    {
+        string path = System.IO.Path.Combine(dir, name + ext);
+        for (int i = 2; File.Exists(path) || (ext == "" && Directory.Exists(path)); i++)
+            path = System.IO.Path.Combine(dir, $"{name} ({i}){ext}");
+        return path;
+    }
+
+    /// <summary>Moves a clip file (rename or other folder) and keeps its preview and favorite state.</summary>
+    private static string MoveFile(string from, string to)
+    {
+        string oldKey = Key(from);
+        File.Move(from, to);
+        try
+        {
+            string newKey = Key(to);
+            foreach (var ext in new[] { ".jpg", ".txt" })
+                if (File.Exists(oldKey + ext) && !File.Exists(newKey + ext)) File.Move(oldKey + ext, newKey + ext);
+        }
+        catch { }
+        if (Favs.Remove(from)) { Favs.Add(to); SaveFavs(); }
+        return to;
+    }
+
+    /// <summary>Renames a clip. Returns the new path, or null when the name is empty or unchanged.</summary>
+    public static string? Rename(ClipItem item, string newName)
+    {
+        string name = CleanName(newName);
+        if (name.Length == 0 || name == item.FileTitle) return null;
+        string dir = System.IO.Path.GetDirectoryName(item.Path)!;
+        string to = Unique(dir, name, ".mp4");
+        MoveFile(item.Path, to);
+        Changed?.Invoke();
+        return to;
+    }
+
+    /// <summary>Moves a clip into a folder (or back to the main folder).</summary>
+    public static string? MoveTo(ClipItem item, string folder)
+    {
+        if (string.Equals(System.IO.Path.GetDirectoryName(item.Path), folder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) return null;
+        Directory.CreateDirectory(folder);
+        string to = Unique(folder, item.FileTitle, ".mp4");
+        MoveFile(item.Path, to);
+        Changed?.Invoke();
+        return to;
+    }
+
+    public static string CreateFolder(string root, string name)
+    {
+        string clean = CleanName(name);
+        if (clean.Length == 0) clean = "Nouveau dossier";
+        Directory.CreateDirectory(root);
+        string path = Unique(root, clean, "");
+        Directory.CreateDirectory(path);
+        Changed?.Invoke();
+        return path;
+    }
+
+    public static string? RenameFolder(string folder, string newName)
+    {
+        string clean = CleanName(newName);
+        if (clean.Length == 0 || clean == System.IO.Path.GetFileName(folder)) return null;
+        string to = Unique(System.IO.Path.GetDirectoryName(folder)!, clean, "");
+        var moved = Directory.GetFiles(folder, "*.mp4").ToList();
+        Directory.Move(folder, to);
+        foreach (var f in moved)
+            if (Favs.Remove(f)) Favs.Add(System.IO.Path.Combine(to, System.IO.Path.GetFileName(f)));
+        SaveFavs();
+        Changed?.Invoke();
+        return to;
+    }
+
+    /// <summary>Deletes a folder; its clips go back to the main folder (nothing is lost).</summary>
+    public static void DeleteFolder(string folder, string root)
+    {
+        foreach (var f in Directory.GetFiles(folder, "*.mp4"))
+            MoveFile(f, Unique(root, System.IO.Path.GetFileNameWithoutExtension(f), ".mp4"));
+        try { Directory.Delete(folder, false); }
+        catch { Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(folder, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); }
+        Changed?.Invoke();
     }
 
     private static string Key(string clip)
@@ -108,6 +282,7 @@ public static class ClipLibrary
         Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(item.Path,
             Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
             Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+        if (Favs.Remove(item.Path)) SaveFavs();
         Deleted?.Invoke(item.Path);
     }
 }

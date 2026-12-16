@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -11,8 +10,9 @@ using Path = System.Windows.Shapes.Path;
 namespace Clipr.UI;
 
 /// <summary>
-/// In-app video preview, shown over the main window: play/pause, seek, volume, open folder, delete.
-/// Space = play/pause, ←/→ = 5 s, M = mute, Esc = close.
+/// In-app video preview, shown over the main window: play/pause, seek, volume, full screen,
+/// rename, favorite, copy, open folder, delete.
+/// Space = play/pause, ←/→ = 5 s, M = mute, F / double-click = full screen, Esc = back / close.
 /// </summary>
 public sealed class ClipPreview : Grid
 {
@@ -20,8 +20,15 @@ public sealed class ClipPreview : Grid
     private const string PauseIcon = "M9,6 L9,18 M15,6 L15,18";
     private const string VolumeIcon = "M4,9.5 L8,9.5 L12.5,6 L12.5,18 L8,14.5 L4,14.5 Z M16,9 A4,4 0 0 1 16,15 M18.5,6.5 A7.5,7.5 0 0 1 18.5,17.5";
     private const string MuteIcon = "M4,9.5 L8,9.5 L12.5,6 L12.5,18 L8,14.5 L4,14.5 Z M16,9.5 L21,14.5 M21,9.5 L16,14.5";
+    private const string FullIcon = "M4,9 L4,4 L9,4 M15,4 L20,4 L20,9 M20,15 L20,20 L15,20 M9,20 L4,20 L4,15";
+    private const string ExitFullIcon = "M9,4 L9,9 L4,9 M15,4 L15,9 L20,9 M20,15 L15,15 L15,20 M9,20 L9,15 L4,15";
+    private const string PencilIcon = "M4,20 L8,19 L19,8 L16,5 L5,16 Z M14,7 L17,10";
+    public const string StarIcon = "M12,3.5 L14.6,9 L20.5,9.6 L16,13.6 L17.3,19.5 L12,16.4 L6.7,19.5 L8,13.6 L3.5,9.6 L9.4,9 Z";
+    public static readonly SolidColorBrush Gold = Frozen(Color.FromRgb(0xFF, 0xC5, 0x3D));
 
-    private readonly ClipItem _item;
+    private static SolidColorBrush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
+    private ClipItem _item;
     private readonly MediaElement _media = new()
     {
         LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close, ScrubbingEnabled = true,
@@ -29,19 +36,34 @@ public sealed class ClipPreview : Grid
     };
     private readonly Border _scrim = new() { Background = new SolidColorBrush(Color.FromArgb(0xC8, 0, 0, 0)) };
     private readonly Border _panel = new();
+    private readonly StackPanel _body = new();
     private readonly ScaleTransform _panelScale = new(0.94, 0.94);
     private readonly Grid _video = new() { Background = Brushes.Black, Cursor = Cursors.Hand, ClipToBounds = true };
+    private readonly Image _thumb = new() { Stretch = Stretch.Uniform };
     private readonly Border _bigPlay = new();
-    private readonly Path _playIcon, _volumeIcon;
+    private readonly Path _playIcon, _volumeIcon, _fullIcon;
     private readonly TextBlock _time = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, MinWidth = 92 };
     private readonly Grid _seek = new() { Height = 22, Cursor = Cursors.Hand, Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
     private readonly Border _seekFill = new() { Height = 4, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
     private readonly Ellipse _seekKnob = new() { Width = 14, Height = 14, Fill = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly TranslateTransform _knobMove = new();
     private readonly ScaleTransform _knobScale = new(0.8, 0.8);
+    private readonly Grid _controls = new() { Margin = new Thickness(0, 14, 0, 0) };
+
+    // title / rename / favorite
+    private readonly TextBlock _title = Ui.Text("", "Body", 15);
+    private readonly TextBox _titleEdit = new();
+    private readonly Path _star;
+
+    // full screen
+    private readonly Grid _fsLayer = new() { Background = Brushes.Black, Visibility = Visibility.Collapsed };
+    private readonly Border _fsBar = new() { VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(28, 40, 28, 22) };
+    private readonly System.Windows.Threading.DispatcherTimer _hideBar = new() { Interval = TimeSpan.FromSeconds(2.5) };
+    private bool _fullscreen;
 
     private bool _playing, _dragging, _muted, _closing, _opened;
     private TimeSpan _duration;
+    private DateTime _lastClick;
 
     public event Action? Closed;
 
@@ -56,10 +78,33 @@ public sealed class ClipPreview : Grid
         _scrim.MouseLeftButtonUp += (_, _) => Close();
         Children.Add(_scrim);
 
-        // ---- header ----
-        var title = Ui.Text(item.Title, "Body", 15);
-        title.FontWeight = FontWeights.SemiBold;
-        title.VerticalAlignment = VerticalAlignment.Center;
+        // ---- header: title (click to rename), favorite, close ----
+        _title.FontWeight = FontWeights.SemiBold;
+        _title.VerticalAlignment = VerticalAlignment.Center;
+        _title.TextTrimming = TextTrimming.CharacterEllipsis;
+        _title.TextWrapping = TextWrapping.NoWrap;
+        _title.MaxWidth = 420;
+        _title.Cursor = Cursors.IBeam;
+        _title.ToolTip = "Clique pour renommer";
+        _title.MouseLeftButtonUp += (_, e) => { e.Handled = true; BeginRename(); };
+        _titleEdit.Visibility = Visibility.Collapsed;
+        _titleEdit.FontSize = 15;
+        _titleEdit.FontWeight = FontWeights.SemiBold;
+        _titleEdit.MinWidth = 260;
+        _titleEdit.Padding = new Thickness(6, 3, 6, 3);
+        _titleEdit.Background = Ui.Brush("Surface2");
+        _titleEdit.Foreground = Ui.Brush("Text");
+        _titleEdit.CaretBrush = Ui.Brush("Accent");
+        _titleEdit.BorderBrush = Ui.Brush("Accent");
+        _titleEdit.BorderThickness = new Thickness(1.5);
+        _titleEdit.SelectionBrush = Ui.Brush("Accent");
+        _titleEdit.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter) { e.Handled = true; CommitRename(); }
+            else if (e.Key == Key.Escape) { e.Handled = true; EndRename(); }
+        };
+        _titleEdit.LostKeyboardFocus += (_, _) => { if (_titleEdit.Visibility == Visibility.Visible) CommitRename(); };
+
         var meta = Ui.Text("  ·  " + item.SizeText, "Sub", 13);
         meta.VerticalAlignment = VerticalAlignment.Center;
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -70,18 +115,33 @@ public sealed class ClipPreview : Grid
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock { Text = "REC", Foreground = Brushes.White, FontSize = 10.5, FontWeight = FontWeights.Bold },
             });
-        titleRow.Children.Add(title);
+        titleRow.Children.Add(_title);
+        titleRow.Children.Add(_titleEdit);
+        var pencil = Ui.Icon(PencilIcon, 14, Ui.Brush("SubText"), 1.7);
+        pencil.Margin = new Thickness(8, 0, 0, 0);
+        pencil.VerticalAlignment = VerticalAlignment.Center;
+        pencil.Cursor = Cursors.Hand;
+        pencil.ToolTip = "Renommer";
+        pencil.MouseLeftButtonUp += (_, e) => { e.Handled = true; BeginRename(); };
+        titleRow.Children.Add(pencil);
         titleRow.Children.Add(meta);
+
+        _star = Ui.Icon(StarIcon, 18, Ui.Brush("SubText"), 1.7);
+        var fav = RoundButton(null, "Favori", ToggleFavorite, _star);
         var close = RoundButton("M7,7 L17,17 M17,7 L7,17", "Fermer (Échap)", Close);
-        DockPanel.SetDock(close, Dock.Right);
+        var right = new StackPanel { Orientation = Orientation.Horizontal };
+        right.Children.Add(fav);
+        right.Children.Add(close);
+        DockPanel.SetDock(right, Dock.Right);
         var header = new DockPanel { Margin = new Thickness(2, 0, 0, 12) };
-        header.Children.Add(close);
+        header.Children.Add(right);
         header.Children.Add(titleRow);
+        ShowTitle();
+        ShowFavorite(animate: false);
 
         // ---- video ----
-        var thumb = new Image { Stretch = Stretch.Uniform };
-        thumb.SetBinding(Image.SourceProperty, new Binding(nameof(ClipItem.Thumb)) { Source = item });
-        _video.Children.Add(thumb);
+        _thumb.Source = item.Thumb;
+        _video.Children.Add(_thumb);
         _video.Children.Add(_media);
         _bigPlay.Width = _bigPlay.Height = 64;
         _bigPlay.CornerRadius = new CornerRadius(32);
@@ -93,13 +153,26 @@ public sealed class ClipPreview : Grid
         _video.Children.Add(_bigPlay);
         _video.SizeChanged += (_, e) =>
         {
+            if (_fullscreen) return;
             double h = Math.Round(e.NewSize.Width * 9 / 16);
             if (Math.Abs(_video.Height - h) > 0.5 || double.IsNaN(_video.Height)) _video.Height = h;
             _video.Clip = new RectangleGeometry(new Rect(0, 0, e.NewSize.Width, h), 12, 12);
         };
-        _video.MouseLeftButtonUp += (_, _) => Toggle();
+        _video.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            if ((DateTime.Now - _lastClick).TotalMilliseconds < 300)
+            {
+                // double-click: undo the first click's play/pause and switch full screen
+                _lastClick = DateTime.MinValue;
+                Toggle();
+                ToggleFullscreen();
+                return;
+            }
+            _lastClick = DateTime.Now;
+            Toggle();
+        };
 
-        _media.Source = new Uri(item.Path);
         _media.MediaOpened += (_, _) =>
         {
             _opened = true;
@@ -113,6 +186,7 @@ public sealed class ClipPreview : Grid
             Log.Write("Preview failed: " + e.ErrorException?.Message);
             _time.Text = "Lecture impossible";
         };
+        _media.Source = new Uri(item.Path);
 
         // ---- controls ----
         var playButton = new Border
@@ -127,7 +201,7 @@ public sealed class ClipPreview : Grid
         _time.Foreground = Ui.Brush("SubText");
         _time.Margin = new Thickness(14, 0, 14, 0);
 
-        var track = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Ui.Brush("Surface3"), VerticalAlignment = VerticalAlignment.Center };
+        var track = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)), VerticalAlignment = VerticalAlignment.Center };
         _seekFill.Background = Ui.Brush("Accent");
         _seekFill.VerticalAlignment = VerticalAlignment.Center;
         _seekKnob.VerticalAlignment = VerticalAlignment.Center;
@@ -150,20 +224,24 @@ public sealed class ClipPreview : Grid
         _volumeIcon = Ui.Icon(VolumeIcon, 18, Ui.Brush("Text"), 1.7);
         var volume = RoundButton(null, "Couper le son (M)", ToggleMute, _volumeIcon);
         volume.Margin = new Thickness(12, 0, 0, 0);
+        _fullIcon = Ui.Icon(FullIcon, 17, Ui.Brush("Text"), 1.9);
+        var full = RoundButton(null, "Plein écran (F)", ToggleFullscreen, _fullIcon);
+        full.Margin = new Thickness(4, 0, 0, 0);
 
-        var controls = new Grid { Margin = new Thickness(0, 14, 0, 0) };
-        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        controls.ColumnDefinitions.Add(new ColumnDefinition());
-        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        controls.Children.Add(playButton);
-        SetColumn(_time, 1); controls.Children.Add(_time);
-        SetColumn(_seek, 2); controls.Children.Add(_seek);
-        SetColumn(volume, 3); controls.Children.Add(volume);
+        _controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _controls.ColumnDefinitions.Add(new ColumnDefinition());
+        _controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _controls.Children.Add(playButton);
+        SetColumn(_time, 1); _controls.Children.Add(_time);
+        SetColumn(_seek, 2); _controls.Children.Add(_seek);
+        SetColumn(volume, 3); _controls.Children.Add(volume);
+        SetColumn(full, 4); _controls.Children.Add(full);
 
         // ---- actions ----
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
-        var folder = Ui.Button("Afficher dans le dossier", "GhostButton", () => Process.Start("explorer.exe", $"/select,\"{item.Path}\""), "M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z");
+        var folder = Ui.Button("Afficher dans le dossier", "GhostButton", () => Process.Start("explorer.exe", $"/select,\"{_item.Path}\""), "M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z");
         var copy = Ui.Button("Copier", "GhostButton", CopyFile, "M8,8 L19,8 L19,20 L8,20 Z M5,16 L5,4 L15,4");
         copy.ToolTip = "Copie la vidéo pour la coller dans Discord, un dossier…";
         copy.Margin = new Thickness(10, 0, 0, 0);
@@ -175,13 +253,12 @@ public sealed class ClipPreview : Grid
         actions.Children.Add(copy);
         actions.Children.Add(delete);
 
-        var body = new StackPanel();
-        body.Children.Add(header);
-        body.Children.Add(_video);
-        body.Children.Add(controls);
-        body.Children.Add(actions);
+        _body.Children.Add(header);
+        _body.Children.Add(_video);
+        _body.Children.Add(_controls);
+        _body.Children.Add(actions);
 
-        _panel.Child = body;
+        _panel.Child = _body;
         _panel.Background = Ui.Brush("Surface");
         _panel.BorderBrush = Ui.Brush("Line");
         _panel.BorderThickness = new Thickness(1);
@@ -197,9 +274,22 @@ public sealed class ClipPreview : Grid
         _panel.MouseLeftButtonUp += (_, e) => e.Handled = true; // clicks inside don't close
         Children.Add(_panel);
 
+        // ---- full screen layer: video edge to edge, controls fade away when the mouse rests ----
+        _fsBar.Background = new LinearGradientBrush(Colors.Transparent, Color.FromArgb(0xC0, 0, 0, 0), 90);
+        _fsLayer.Children.Add(_fsBar);
+        _fsLayer.MouseMove += (_, _) => ShowBar();
+        _hideBar.Tick += (_, _) =>
+        {
+            _hideBar.Stop();
+            if (!_fullscreen || _dragging || _fsBar.IsMouseOver) return;
+            Ui.Animate(_fsBar, OpacityProperty, 0, 300);
+            _fsLayer.Cursor = Cursors.None;
+        };
+        Children.Add(_fsLayer);
+
         // keep the whole panel on screen in small windows (16:9 video + header + controls)
         SizeChanged += (_, e) => _panel.MaxWidth = Math.Clamp((e.NewSize.Height - 72 - 200) * 16 / 9 + 38, 360, 980);
-        KeyDown += OnKey;
+        PreviewKeyDown += OnKey;
         Loaded += (_, _) =>
         {
             Keyboard.Focus(this);
@@ -230,6 +320,7 @@ public sealed class ClipPreview : Grid
         Ui.Animate(_bigPlay, OpacityProperty, 0, 180);
         Ui.Animate(st, ScaleTransform.ScaleXProperty, 1.4, 260);
         Ui.Animate(st, ScaleTransform.ScaleYProperty, 1.4, 260);
+        if (_fullscreen) ShowBar();
     }
 
     private void Pause()
@@ -243,6 +334,7 @@ public sealed class ClipPreview : Grid
         Ui.Animate(_bigPlay, OpacityProperty, 1, 180);
         Ui.Animate(st, ScaleTransform.ScaleXProperty, 1, 300, Ui.Back, 0, 0.7);
         Ui.Animate(st, ScaleTransform.ScaleYProperty, 1, 300, Ui.Back, 0, 0.7);
+        if (_fullscreen) ShowBar();
     }
 
     private void SeekBy(double seconds)
@@ -253,6 +345,7 @@ public sealed class ClipPreview : Grid
         if (_duration > TimeSpan.Zero && p > _duration) p = _duration;
         _media.Position = p;
         UpdateProgress();
+        if (_fullscreen) ShowBar();
     }
 
     private void SeekTo(double x)
@@ -301,16 +394,138 @@ public sealed class ClipPreview : Grid
 
     private void OnKey(object sender, KeyEventArgs e)
     {
+        if (e.OriginalSource is TextBox) return; // typing a new name
         switch (e.Key)
         {
-            case Key.Escape: Close(); break;
+            case Key.Escape: if (_fullscreen) ToggleFullscreen(); else Close(); break;
             case Key.Space: case Key.K: Toggle(); break;
             case Key.Left: case Key.J: SeekBy(-5); break;
             case Key.Right: case Key.L: SeekBy(5); break;
             case Key.M: ToggleMute(); break;
+            case Key.F: ToggleFullscreen(); break;
             default: return;
         }
         e.Handled = true;
+    }
+
+    // ---------------- full screen ----------------
+
+    private void ToggleFullscreen()
+    {
+        if (_closing) return;
+        var win = Window.GetWindow(this) as MainWindow;
+        _fullscreen = !_fullscreen;
+        if (_fullscreen)
+        {
+            _body.Children.Remove(_video);
+            _body.Children.Remove(_controls);
+            _video.Height = double.NaN;
+            _video.Clip = null;
+            _fsLayer.Children.Insert(0, _video);
+            _controls.Margin = new Thickness(0);
+            _fsBar.Child = _controls;
+            _panel.Visibility = Visibility.Collapsed;
+            _fsLayer.Visibility = Visibility.Visible;
+            _fullIcon.Data = Geometry.Parse(ExitFullIcon);
+            win?.SetFullscreen(true);
+            Ui.Animate(_fsLayer, OpacityProperty, 1, 220, from: 0);
+            ShowBar();
+        }
+        else
+        {
+            _hideBar.Stop();
+            _fsLayer.Cursor = null;
+            _fsLayer.Children.Remove(_video);
+            _fsBar.Child = null;
+            _fsBar.Opacity = 1;
+            _controls.Margin = new Thickness(0, 14, 0, 0);
+            _body.Children.Insert(1, _video);
+            _body.Children.Insert(2, _controls);
+            _fsLayer.Visibility = Visibility.Collapsed;
+            _panel.Visibility = Visibility.Visible;
+            _fullIcon.Data = Geometry.Parse(FullIcon);
+            win?.SetFullscreen(false);
+            Ui.Animate(_panel, OpacityProperty, 1, 200, from: 0);
+        }
+        Keyboard.Focus(this);
+    }
+
+    private void ShowBar()
+    {
+        if (!_fullscreen) return;
+        _fsLayer.Cursor = null;
+        if (_fsBar.Opacity < 1) Ui.Animate(_fsBar, OpacityProperty, 1, 160);
+        _hideBar.Stop();
+        if (_playing) _hideBar.Start();
+    }
+
+    // ---------------- rename / favorite ----------------
+
+    private void ShowTitle() => _title.Text = _item.Title;
+
+    private void BeginRename()
+    {
+        _titleEdit.Text = _item.HasAutoName ? "" : _item.FileTitle;
+        _title.Visibility = Visibility.Collapsed;
+        _titleEdit.Visibility = Visibility.Visible;
+        _titleEdit.Focus();
+        Keyboard.Focus(_titleEdit);
+        _titleEdit.SelectAll();
+        Ui.Pop(_titleEdit, 1.03);
+    }
+
+    private void EndRename()
+    {
+        _titleEdit.Visibility = Visibility.Collapsed;
+        _title.Visibility = Visibility.Visible;
+        Keyboard.Focus(this);
+    }
+
+    private void CommitRename()
+    {
+        string wanted = _titleEdit.Text;
+        EndRename();
+        string clean = ClipLibrary.CleanName(wanted);
+        if (clean.Length == 0 || clean == _item.FileTitle) return;
+        // the player holds the file open: let go, rename, then continue where we were
+        var pos = _media.Position;
+        bool wasPlaying = _playing;
+        try { _media.Stop(); _media.Close(); _media.Source = null; } catch { }
+        try
+        {
+            var to = ClipLibrary.Rename(_item, wanted);
+            if (to != null)
+            {
+                var thumb = _item.Thumb; var dur = _item.Duration;
+                _item = new ClipItem(new FileInfo(to)) { Thumb = thumb, Duration = dur };
+                ShowTitle();
+                Ui.Pop(_title, 1.06);
+                Sounds.Play(Sfx.ToggleOn);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Rename: " + ex.Message);
+            if (Window.GetWindow(this) is MainWindow mw) mw.ShowToast("Impossible de renommer ce clip", false);
+        }
+        _opened = false;
+        _media.Source = new Uri(_item.Path);
+        _media.Position = pos;
+        if (wasPlaying) Play(); else { _media.Play(); _media.Pause(); }
+    }
+
+    private void ToggleFavorite()
+    {
+        ClipLibrary.SetFavorite(_item, !_item.IsFavorite);
+        ShowFavorite(animate: true);
+    }
+
+    private void ShowFavorite(bool animate)
+    {
+        bool on = _item.IsFavorite;
+        _star.Stroke = on ? Gold : Ui.Brush("SubText");
+        _star.Fill = on ? Gold : null;
+        if (animate) Ui.Pop(_star, on ? 1.45 : 0.8);
     }
 
     // ---------------- actions ----------------
@@ -361,7 +576,9 @@ public sealed class ClipPreview : Grid
     public void Close()
     {
         if (_closing) return;
+        if (_fullscreen) ToggleFullscreen();
         _closing = true;
+        _hideBar.Stop();
         Release();
         IsHitTestVisible = false;
         Ui.Animate(_panelScale, ScaleTransform.ScaleXProperty, 0.96, 180);

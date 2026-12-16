@@ -3,21 +3,40 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Path = System.Windows.Shapes.Path;
 
 namespace Clipr.UI;
 
-/// <summary>All settings on one scrolling page; changes apply instantly.</summary>
+/// <summary>Settings on one scrolling page, the essentials first; rarely used options are folded away. Changes apply instantly.</summary>
 public sealed class SettingsPage : UserControl
 {
     private static readonly int[] Durations = { 15, 30, 60, 120, 300 };
     private static readonly int[] FpsOptions = { 30, 60, 120, 144 };
+
+    // simple line icons (24×24)
+    private const string IcClock = "M12,3 A9,9 0 1 1 11.99,3 Z M12,7 L12,12 L15.5,14";
+    private const string IcFilm = "M4,5 L20,5 L20,19 L4,19 Z M8,5 L8,19 M16,5 L16,19 M4,9.5 L8,9.5 M4,14.5 L8,14.5 M16,9.5 L20,9.5 M16,14.5 L20,14.5";
+    private const string IcSparkle = "M12,3 L13.8,10.2 L21,12 L13.8,13.8 L12,21 L10.2,13.8 L3,12 L10.2,10.2 Z";
+    private const string IcSpeaker = "M4,9.5 L8,9.5 L12.5,6 L12.5,18 L8,14.5 L4,14.5 Z M16,9 A4,4 0 0 1 16,15 M18.5,6.5 A7.5,7.5 0 0 1 18.5,17.5";
+    private const string IcKeyboard = "M3,7 L21,7 L21,17 L3,17 Z M7,10.5 L7.1,10.5 M10.5,10.5 L10.6,10.5 M14,10.5 L14.1,10.5 M17.5,10.5 L17.6,10.5 M8,14 L16,14";
+    private const string IcRecord = "M12,3 A9,9 0 1 1 11.99,3 Z M12,8.5 A3.5,3.5 0 1 1 11.99,8.5 Z";
+    private const string IcPalette = "M12,3 A9,9 0 1 0 12,21 C13.5,21 14,20 13.5,18.8 C13,17.6 13.8,16.5 15,16.5 L17,16.5 A4,4 0 0 0 21,12.5 A9,9 0 0 0 12,3 Z M7.5,11.5 L7.6,11.5 M10,7.5 L10.1,7.5 M14.5,7.5 L14.6,7.5";
+    private const string IcWindow = "M4,5 L20,5 L20,19 L4,19 Z M9,5 L9,19";
+    private const string IcWave = "M4,12 C7,4 9,4 12,12 C15,20 17,20 20,12";
+    private const string IcCursor = "M6,3 L6,18 L10,14.5 L12.8,20.5 L15,19.5 L12.3,13.6 L17.5,13.6 Z";
+    private const string IcCheck = "M5,12.5 L10,17 L19,7";
+    private const string IcScreen = "M3,5 L21,5 L21,16 L3,16 Z M9,20 L15,20 M12,16 L12,20";
+    private const string IcBubble = "M4,5 L20,5 L20,15 L13,15 L9,19 L9,15 L4,15 Z";
+    private const string IcStart = "M4,6 L11,5 L11,11.5 L4,11.5 Z M13,4.8 L20,4 L20,11.5 L13,11.5 Z M4,13 L11,13 L11,19 L4,18 Z M13,13 L20,13 L20,20 L13,19.2 Z";
+    private const string IcChip = "M7,7 L17,7 L17,17 L7,17 Z M10,4 L10,7 M14,4 L14,7 M10,17 L10,20 M14,17 L14,20 M4,10 L7,10 M4,14 L7,14 M17,10 L20,10 M17,14 L20,14";
+    private const string IcFolder = "M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z";
+
     private readonly ClipService _svc;
     private Settings _s;
     private readonly TextBlock _folderText = Ui.Text("", "Body");
     private readonly TextBlock _folderInfo = Ui.Text("", "Sub", 12.5);
-    private readonly TextBlock _encoderText = Ui.Text("", "Sub");
-    private readonly TextBlock _qualityNumbers = Ui.Text("", "Body", 13.5);
-    private readonly TextBlock _qualityText = Ui.Text("", "Sub", 12.5);
+    private readonly TextBlock _encoderText = Ui.Text("", "Sub", 12.5);
+    private readonly TextBlock _qualityInfo = Ui.Text("", "Sub", 12.5);
     private readonly Segmented _dur;
     private HotkeyBox? _capturing;
 
@@ -35,41 +54,18 @@ public sealed class SettingsPage : UserControl
         var cap = Section(root, "CAPTURE");
         _dur = new Segmented(new[] { "15 s", "30 s", "1 min", "2 min", "5 min" }, Math.Max(0, Array.IndexOf(Durations, _s.ClipSeconds)));
         _dur.SelectionChanged += i => Change(s => s.ClipSeconds = Durations[i]);
-        Row(cap, "Durée du clip", "Ce qui est sauvé quand tu appuies sur le raccourci.", _dur);
+        Row(cap, IcClock, "Durée d'un clip", "Ce qui est sauvé d'une touche.", _dur);
         var fps = new Segmented(FpsOptions.Select(f => $"{f}"), Math.Max(0, Array.IndexOf(FpsOptions, _s.Fps)));
         fps.SelectionChanged += i => Change(s => s.Fps = FpsOptions[i]);
-        Row(cap, "Images par seconde", "120 et 144 : ultra fluide et parfait pour les ralentis, si ton écran et ta carte graphique suivent.", fps);
+        Row(cap, IcFilm, "Images par seconde", "120 / 144 : ultra fluide, pour les écrans rapides.", fps);
         var q = new Segmented(new[] { "Faible", "Moyenne", "Haute" }, (int)_s.Quality);
         q.SelectionChanged += i => Change(s => s.Quality = (Quality)i);
-        Row(cap, "Qualité", "Plus la qualité est haute, plus l'image est nette et les fichiers lourds.", q, last: true);
-        var infoStack = new StackPanel();
-        infoStack.Children.Add(_qualityNumbers);
-        _qualityText.Margin = new Thickness(0, 3, 0, 0);
-        infoStack.Children.Add(_qualityText);
-        var infoIcon = Ui.Icon("M12,3 A9,9 0 1 1 11.99,3 Z M12,11 L12,16.5 M12,7.6 L12,7.7", 18, Ui.Brush("Accent"), 1.8);
-        infoIcon.VerticalAlignment = VerticalAlignment.Top;
-        infoIcon.Margin = new Thickness(0, 1, 12, 0);
-        var infoRow = new DockPanel();
-        DockPanel.SetDock(infoIcon, Dock.Left);
-        infoRow.Children.Add(infoIcon);
-        infoRow.Children.Add(infoStack);
-        cap.Children.Add(new Border { Background = Ui.Brush("Surface2"), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 11, 14, 12), Margin = new Thickness(0, 0, 0, 12), Child = infoRow });
-        Separator(cap);
-        var screens = System.Windows.Forms.Screen.AllScreens;
-        if (screens.Length > 1)
-        {
-            var mon = new Segmented(screens.Select((sc, i) => $"Écran {i + 1}{(sc.Primary ? " ★" : "")}"), Math.Min(_s.MonitorIndex, screens.Length - 1));
-            mon.SelectionChanged += i => Change(s => s.MonitorIndex = i);
-            Row(cap, "Écran", "★ = écran principal.", mon);
-        }
-        Row(cap, "Son du PC", "Le son du jeu, de Discord, etc.", Switch(_s.RecordSystemAudio, v => Change(s => s.RecordSystemAudio = v)), last: true);
+        Row(cap, IcSparkle, "Qualité", null, q, extra: _qualityInfo);
+        Row(cap, IcSpeaker, "Son du PC", "Le jeu, Discord, la musique…", Switch(_s.RecordSystemAudio, v => Change(s => s.RecordSystemAudio = v)), last: true);
         UpdateQualityInfo();
 
         // --- Where videos go ---
         var where = Section(root, "EMPLACEMENT DES VIDÉOS");
-        var badge = new Grid { Width = 42, Height = 42, VerticalAlignment = VerticalAlignment.Center };
-        badge.Children.Add(new Border { CornerRadius = new CornerRadius(12), Background = Ui.Brush("Accent"), Opacity = 0.16 });
-        badge.Children.Add(Ui.Icon("M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z", 20, Ui.Brush("Accent"), 1.9));
         _folderText.TextTrimming = TextTrimming.CharacterEllipsis;
         _folderText.TextWrapping = TextWrapping.NoWrap;
         _folderText.FontWeight = FontWeights.SemiBold;
@@ -89,7 +85,7 @@ public sealed class SettingsPage : UserControl
         fgrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         fgrid.ColumnDefinitions.Add(new ColumnDefinition());
         fgrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        fgrid.Children.Add(badge);
+        fgrid.Children.Add(Badge(IcFolder));
         Grid.SetColumn(ftexts, 1); fgrid.Children.Add(ftexts);
         Grid.SetColumn(fbuttons, 2); fgrid.Children.Add(fbuttons);
         where.Children.Add(fgrid);
@@ -97,54 +93,58 @@ public sealed class SettingsPage : UserControl
 
         // --- Shortcuts ---
         var sc = Section(root, "RACCOURCIS");
-        Row(sc, "Sauver un clip", "Les dernières secondes, d'une touche.", new HotkeyBox(this, () => _s.Hotkey, k => _s.Hotkey = k));
-        Row(sc, "Enregistrement libre", "Démarre, puis arrête quand tu veux.", new HotkeyBox(this, () => _s.RecordHotkey, k => _s.RecordHotkey = k), last: true);
+        Row(sc, IcKeyboard, "Sauver un clip", null, new HotkeyBox(this, () => _s.Hotkey, k => _s.Hotkey = k));
+        Row(sc, IcRecord, "Enregistrement libre", null, new HotkeyBox(this, () => _s.RecordHotkey, k => _s.RecordHotkey = k), last: true);
 
         // --- Appearance ---
         var look = Section(root, "APPARENCE");
         var swatches = new SwatchPicker(Theme.Accents, _s.AccentHex);
         swatches.Picked += hex => ChangeTheme(s => s.AccentHex = hex);
-        Row(look, "Couleur", "Boutons, sélection et indicateurs.", swatches);
+        Row(look, IcPalette, "Couleur", null, swatches);
         var themes = new ThemePicker(Theme.Themes, _s.Theme);
         themes.Picked += name => ChangeTheme(s => s.Theme = name);
-        var themeLabel = Ui.Text("Fond", "Body");
-        themeLabel.Margin = new Thickness(0, 12, 0, 2);
-        look.Children.Add(themeLabel);
-        var themeHint = Ui.Text("Chaque fond a sa teinte ; elle se mélange légèrement à ta couleur.", "Sub", 12.5);
-        look.Children.Add(themeHint);
-        themes.Margin = new Thickness(0, 12, 0, 14);
+        Row(look, IcWindow, "Fond", null, new Border(), last: true);
+        themes.Margin = new Thickness(46, 0, 0, 14);
         look.Children.Add(themes);
         Separator(look);
-        Row(look, "Animations", "Désactive-les pour une interface instantanée.", Switch(_s.Animations, v =>
+        Row(look, IcWave, "Animations", null, Switch(_s.Animations, v =>
         {
             Ui.AnimationsEnabled = v;
             Change(s => s.Animations = v);
         }), last: true);
 
         // --- Sounds ---
-        var snd = Section(root, "SONS ET NOTIFICATIONS");
-        Row(snd, "Sons de l'interface", "Clics, interrupteurs, pause.", Switch(_s.UiSounds, v => Change(s => s.UiSounds = v)));
+        var snd = Section(root, "SONS");
+        Row(snd, IcCursor, "Sons de l'interface", null, Switch(_s.UiSounds, v => Change(s => s.UiSounds = v)));
         var packs = new[] { "Doux", "Mécanique" };
         var pack = new Segmented(packs, Math.Max(0, Array.IndexOf(packs, _s.SoundPack)));
         pack.SelectionChanged += i => { Change(s => s.SoundPack = packs[i]); Sounds.Play(Sfx.ToggleOn); };
-        Row(snd, "Style des clics", "Doux et feutré, ou mécanique façon clavier.", pack);
+        Row(snd, IcWave, "Style", null, pack);
         var vol = new VolumeSlider(_s.SoundVolume);
         vol.Committed += v => { Change(s => s.SoundVolume = v); Sounds.Play(Sfx.Saved); };
-        Row(snd, "Volume", null, vol);
-        Row(snd, "Son quand un clip est sauvé", null, Switch(_s.PlaySound, v => Change(s => s.PlaySound = v)));
-        Row(snd, "Notification à l'écran", "Petite carte en bas à droite, même en jeu (fenêtré / sans bordure).", Switch(_s.ShowOverlay, v => Change(s => s.ShowOverlay = v)), last: true);
+        Row(snd, IcSpeaker, "Volume", null, vol);
+        Row(snd, IcCheck, "Son quand un clip est sauvé", null, Switch(_s.PlaySound, v => Change(s => s.PlaySound = v)), last: true);
 
-        // --- System ---
-        var sys = Section(root, "SYSTÈME");
-        Row(sys, "Lancer avec Windows", "Clipr démarre discrètement près de l'horloge.",
+        // --- More (folded) ---
+        var more = new StackPanel();
+        var screens = System.Windows.Forms.Screen.AllScreens;
+        if (screens.Length > 1)
+        {
+            var mon = new Segmented(screens.Select((sc2, i) => $"Écran {i + 1}{(sc2.Primary ? " ★" : "")}"), Math.Min(_s.MonitorIndex, screens.Length - 1));
+            mon.SelectionChanged += i => Change(s => s.MonitorIndex = i);
+            Row(more, IcScreen, "Écran filmé", "★ = écran principal.", mon);
+        }
+        Row(more, IcBubble, "Notification à l'écran", "Petite carte en bas à droite, même en jeu.", Switch(_s.ShowOverlay, v => Change(s => s.ShowOverlay = v)));
+        Row(more, IcStart, "Lancer avec Windows", "Clipr démarre discrètement près de l'horloge.",
             Switch(Settings.StartWithWindows, v => { try { Settings.StartWithWindows = v; } catch (Exception ex) { Log.Write(ex.Message); } }));
         _encoderText.Text = Ffmpeg.FriendlyName(_s.Encoder);
-        Row(sys, "Encodage vidéo", null, Ui.Button("Redétecter", "GhostButton", () =>
+        Row(more, IcChip, "Encodage vidéo", null, Ui.Button("Redétecter", "GhostButton", () =>
         {
             _svc.ApplySettings(_svc.Settings.Clone(), redetect: true);
             _s = _svc.Settings.Clone();
             _encoderText.Text = "Détection en cours…";
         }), last: true, extra: _encoderText);
+        root.Children.Add(Foldable("PLUS D'OPTIONS", more));
 
         Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         int k = 0;
@@ -152,6 +152,7 @@ public sealed class SettingsPage : UserControl
         _svc.StateChanged += OnState;
         _svc.SettingsChanged += OnSettingsChanged;
         ClipLibrary.Deleted += OnClipsChanged;
+        ClipLibrary.Changed += UpdateFolder;
         _svc.ClipSaved += OnClipSaved;
     }
 
@@ -160,6 +161,7 @@ public sealed class SettingsPage : UserControl
         _svc.StateChanged -= OnState;
         _svc.SettingsChanged -= OnSettingsChanged;
         ClipLibrary.Deleted -= OnClipsChanged;
+        ClipLibrary.Changed -= UpdateFolder;
         _svc.ClipSaved -= OnClipSaved;
     }
 
@@ -199,18 +201,17 @@ public sealed class SettingsPage : UserControl
 
     private void UpdateQualityInfo()
     {
-        int video = ReplayBuffer.BitrateFor(_s.Quality, _s.Fps);
-        double kbps = video + 160;
-        double perMin = kbps * 60 / 8 / 1000; // Mo
-        double perClip = kbps * _s.ClipSeconds / 8 / 1000;
+        var (target, max, _) = ReplayBuffer.RateFor(_s.Quality, _s.Fps);
+        double typicalClip = (target + 128) * (double)_s.ClipSeconds / 8 / 1000;
+        double maxMin = (max + 128) * 60.0 / 8 / 1000;
         string len = _s.ClipSeconds < 60 ? $"{_s.ClipSeconds} s" : $"{_s.ClipSeconds / 60} min";
-        _qualityNumbers.Text = $"{video / 1000.0:0.#} Mb/s  ·  ≈ {perMin:0} Mo par minute  ·  un clip de {len} ≈ {perClip:0} Mo";
-        _qualityText.Text = (_s.Quality switch
+        string what = _s.Quality switch
         {
-            Quality.Faible => "Faible : léger et rapide à envoyer (Discord…). Un peu moins net quand ça bouge beaucoup.",
-            Quality.Haute => "Haute : très net même dans l'action rapide, idéal pour YouTube. Fichiers lourds.",
-            _ => "Moyenne : le bon équilibre. Net en jeu, fichiers raisonnables.",
-        }) + $" En {_s.Fps} images par seconde.";
+            Quality.Faible => "Léger, parfait pour Discord.",
+            Quality.Haute => "Le plus net, idéal pour YouTube.",
+            _ => "Le bon équilibre.",
+        };
+        _qualityInfo.Text = $"{what} Un clip de {len} ≈ {Math.Max(1, typicalClip):0} Mo (au plus {maxMin:0} Mo par minute d'action).";
     }
 
     private void UpdateFolder()
@@ -219,7 +220,7 @@ public sealed class SettingsPage : UserControl
         _folderText.ToolTip = _svc.Settings.OutputFolder;
         try
         {
-            var clips = ClipLibrary.List(_svc.Settings.OutputFolder);
+            var clips = ClipLibrary.ListAll(_svc.Settings.OutputFolder);
             long bytes = clips.Sum(c => c.SizeBytes);
             string size = bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} Go" : $"{bytes / (double)(1 << 20):0} Mo";
             _folderInfo.Text = clips.Count == 0 ? "Aucune vidéo pour l'instant" : $"{clips.Count} vidéo{(clips.Count > 1 ? "s" : "")} · {size}";
@@ -237,48 +238,6 @@ public sealed class SettingsPage : UserControl
         catch (Exception ex) { Log.Write("Open folder: " + ex.Message); }
     }
 
-    private static void Separator(StackPanel rows) => rows.Children.Add(new Border { Height = 1, Background = Ui.Brush("Line") });
-
-    private static CheckBox Switch(bool value, Action<bool> changed)
-    {
-        var c = new CheckBox { Style = Ui.Style("Switch"), IsChecked = value, VerticalAlignment = VerticalAlignment.Center };
-        c.Checked += (_, _) => { Sounds.Play(Sfx.ToggleOn); changed(true); };
-        c.Unchecked += (_, _) => { Sounds.Play(Sfx.ToggleOff); changed(false); };
-        return c;
-    }
-
-    private static StackPanel Section(StackPanel root, string title)
-    {
-        var wrap = new StackPanel { Margin = new Thickness(0, 0, 0, 22) };
-        wrap.Children.Add(Ui.Text(title, "H2"));
-        var rows = new StackPanel();
-        wrap.Children.Add(Ui.Card(rows, new Thickness(20, 6, 20, 6)));
-        root.Children.Add(wrap);
-        return rows;
-    }
-
-    private static void Row(StackPanel rows, string label, string? hint, FrameworkElement control, bool last = false, FrameworkElement? extra = null)
-    {
-        var grid = new Grid { Margin = new Thickness(0, 12, 0, 12) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 20, 0) };
-        texts.Children.Add(Ui.Text(label, "Body"));
-        if (hint != null)
-        {
-            var h = Ui.Text(hint, "Sub", 12.5);
-            h.Margin = new Thickness(0, 2, 0, 0);
-            texts.Children.Add(h);
-        }
-        if (extra != null) { extra.Margin = new Thickness(0, 2, 0, 0); texts.Children.Add(extra); }
-        grid.Children.Add(texts);
-        control.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(control, 1);
-        grid.Children.Add(control);
-        rows.Children.Add(grid);
-        if (!last) rows.Children.Add(new Border { Height = 1, Background = Ui.Brush("Line") });
-    }
-
     private void PickFolder()
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = _svc.Settings.OutputFolder, Title = "Où ranger tes vidéos ?" };
@@ -288,6 +247,90 @@ public sealed class SettingsPage : UserControl
             UpdateFolder();
             Ui.Pop(_folderText, 1.04);
         }
+    }
+
+    // ---------------- building blocks ----------------
+
+    private static CheckBox Switch(bool value, Action<bool> changed)
+    {
+        var c = new CheckBox { Style = Ui.Style("Switch"), IsChecked = value, VerticalAlignment = VerticalAlignment.Center };
+        c.Checked += (_, _) => { Sounds.Play(Sfx.ToggleOn); changed(true); };
+        c.Unchecked += (_, _) => { Sounds.Play(Sfx.ToggleOff); changed(false); };
+        return c;
+    }
+
+    private static Grid Badge(string icon)
+    {
+        var g = new Grid { Width = 34, Height = 34, VerticalAlignment = VerticalAlignment.Center };
+        g.Children.Add(new Border { CornerRadius = new CornerRadius(10), Background = Ui.Brush("Accent"), Opacity = 0.14 });
+        g.Children.Add(Ui.Icon(icon, 17, Ui.Brush("Accent"), 1.8));
+        return g;
+    }
+
+    private static StackPanel Section(StackPanel root, string title)
+    {
+        var wrap = new StackPanel { Margin = new Thickness(0, 0, 0, 22) };
+        wrap.Children.Add(Ui.Text(title, "H2"));
+        var rows = new StackPanel();
+        wrap.Children.Add(Ui.Card(rows, new Thickness(20, 4, 20, 4)));
+        root.Children.Add(wrap);
+        return rows;
+    }
+
+    /// <summary>A section folded by default: a click on its header opens it.</summary>
+    private static FrameworkElement Foldable(string title, StackPanel rows)
+    {
+        var wrap = new StackPanel { Margin = new Thickness(0, 0, 0, 22) };
+        var chevron = Ui.Icon("M9,6 L15,12 L9,18", 12, Ui.Brush("SubText"), 2);
+        chevron.RenderTransformOrigin = new Point(0.5, 0.5);
+        var rot = new RotateTransform(0);
+        chevron.RenderTransform = rot;
+        chevron.Margin = new Thickness(2, 0, 8, 10);
+        var h = Ui.Text(title, "H2");
+        h.Margin = new Thickness(0, 0, 0, 10);
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Cursor = Cursors.Hand, Background = Brushes.Transparent };
+        head.Children.Add(chevron);
+        head.Children.Add(h);
+        var card = Ui.Card(rows, new Thickness(20, 4, 20, 4));
+        card.Visibility = Visibility.Collapsed;
+        head.MouseLeftButtonUp += (_, _) =>
+        {
+            Sounds.Play(Sfx.Click);
+            bool open = card.Visibility != Visibility.Visible;
+            card.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            Ui.Animate(rot, RotateTransform.AngleProperty, open ? 90 : 0, 260, Ui.Back);
+            if (open) Ui.Enter(card, 0, 10, 300);
+        };
+        wrap.Children.Add(head);
+        wrap.Children.Add(card);
+        return wrap;
+    }
+
+    private static void Separator(StackPanel rows) => rows.Children.Add(new Border { Height = 1, Background = Ui.Brush("Line"), Margin = new Thickness(46, 0, 0, 0) });
+
+    private static void Row(StackPanel rows, string icon, string label, string? hint, FrameworkElement control, bool last = false, FrameworkElement? extra = null)
+    {
+        var grid = new Grid { Margin = new Thickness(0, 11, 0, 11) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(Badge(icon));
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 20, 0) };
+        texts.Children.Add(Ui.Text(label, "Body"));
+        if (hint != null)
+        {
+            var h = Ui.Text(hint, "Sub", 12.5);
+            h.Margin = new Thickness(0, 2, 0, 0);
+            texts.Children.Add(h);
+        }
+        if (extra != null) { extra.Margin = new Thickness(0, 2, 0, 0); texts.Children.Add(extra); }
+        Grid.SetColumn(texts, 1);
+        grid.Children.Add(texts);
+        control.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(control, 2);
+        grid.Children.Add(control);
+        rows.Children.Add(grid);
+        if (!last) Separator(rows);
     }
 
     /// <summary>Click, then press a key combination.</summary>

@@ -35,13 +35,13 @@
             <Border Width="3" Height="18" CornerRadius="2" Background="{DynamicResource Accent}" HorizontalAlignment="Left" Margin="0"/>
           </Border>
           <StackPanel x:Name="NavList">
-            <RadioButton x:Name="NavHome" Style="{StaticResource NavItem}" Content="Accueil" IsChecked="True"
+            <RadioButton x:Name="NavHome" Style="{StaticResource NavItem}" ToolTip="Accueil" Content="Accueil" IsChecked="True"
                          Tag="M3,10.5 L12,3.5 L21,10.5 L21,20 L14.5,20 L14.5,14 L9.5,14 L9.5,20 L3,20 Z"/>
-            <RadioButton x:Name="NavClips" Style="{StaticResource NavItem}" Content="Mes clips"
-                         Tag="M4,5 L20,5 L20,19 L4,19 Z M10,9 L15,12 L10,15 Z"/>
-            <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" Content="Paramètres"
-                         Tag="M4,7 L20,7 M4,17 L20,17 M9,4 L9,10 M15,14 L15,20"/>
-            <RadioButton x:Name="NavAbout" Style="{StaticResource NavItem}" Content="À propos"
+            <RadioButton x:Name="NavClips" Style="{StaticResource NavItem}" ToolTip="Mes clips" Content="Mes clips"
+                         Tag="M5,4 L19,4 A2,2 0 0 1 21,6 L21,18 A2,2 0 0 1 19,20 L5,20 A2,2 0 0 1 3,18 L3,6 A2,2 0 0 1 5,4 Z M10,9 L15,12 L10,15 Z"/>
+            <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" ToolTip="Paramètres" Content="Paramètres"
+                         Tag="M4,7 L9,7 M13,7 L20,7 M4,17 L13,17 M17,17 L20,17 M11,4.5 A2.5,2.5 0 1 1 10.99,4.5 Z M15,14.5 A2.5,2.5 0 1 1 14.99,14.5 Z"/>
+            <RadioButton x:Name="NavAbout" Style="{StaticResource NavItem}" ToolTip="À propos" Content="À propos"
                          Tag="M12,3 A9,9 0 1 1 11.99,3 Z M12,11 L12,16.5 M12,7.6 L12,7.7"/>
           </StackPanel>
         </Grid>

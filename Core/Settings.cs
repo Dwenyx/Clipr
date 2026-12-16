@@ -68,8 +68,12 @@ public sealed class Settings
 
     /// <summary>True when a change requires restarting the capture process.</summary>
     public bool CaptureDiffers(Settings o) =>
-        ClipSeconds != o.ClipSeconds || Fps != o.Fps || Quality != o.Quality ||
+        ReplayBuffer.CapacitySeconds(ClipSeconds) != ReplayBuffer.CapacitySeconds(o.ClipSeconds) || Fps != o.Fps || Quality != o.Quality ||
         MonitorIndex != o.MonitorIndex || RecordSystemAudio != o.RecordSystemAudio || Encoder != o.Encoder;
+
+    /// <summary>True when old and new pieces can't be joined into one video (size, frame rate, streams…).</summary>
+    public bool FormatDiffers(Settings o) =>
+        Fps != o.Fps || Quality != o.Quality || MonitorIndex != o.MonitorIndex || RecordSystemAudio != o.RecordSystemAudio || Encoder != o.Encoder;
 
     // ---- Start with Windows (per-user, no admin rights) ----
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

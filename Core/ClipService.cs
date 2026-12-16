@@ -39,6 +39,7 @@ public sealed class ClipService : IDisposable
     public ClipService(Dispatcher ui)
     {
         _ui = ui;
+        ReplayBuffer.ResetCarry(); // pieces from a previous session are too old to be useful
         Sounds.Configure(Settings);
         _hotkey.Pressed += id => { if (id == SaveId) SaveClip(); else if (id == RecordId) ToggleRecording(); };
         RegisterHotkey();
@@ -207,6 +208,7 @@ public sealed class ClipService : IDisposable
         Settings = updated;
         Sounds.Configure(updated);
         if (redetect || old.MonitorIndex != updated.MonitorIndex) Settings.Encoder = "";
+        if (updated.FormatDiffers(old)) ReplayBuffer.ResetCarry();
         Settings.Save();
         if (old.Hotkey != updated.Hotkey || old.RecordHotkey != updated.RecordHotkey) RegisterHotkey();
         SettingsChanged?.Invoke();

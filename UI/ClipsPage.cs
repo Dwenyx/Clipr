@@ -52,6 +52,21 @@ public static class ClipCard
             Converter = new FuncConverter(v => string.IsNullOrEmpty(v as string) ? Visibility.Collapsed : Visibility.Visible),
         });
         thumb.Children.Add(badge);
+
+        // gold star when the clip is a favorite
+        var favBadge = new Border
+        {
+            Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Margin = new Thickness(8),
+            Background = new SolidColorBrush(Color.FromArgb(190, 0, 0, 0)),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            Child = new System.Windows.Shapes.Path { Data = Geometry.Parse(ClipPreview.StarIcon), Fill = ClipPreview.Gold, Stretch = Stretch.Uniform, Width = 13, Height = 13 },
+        };
+        favBadge.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(ClipItem.IsFavorite))
+        {
+            Source = item,
+            Converter = new FuncConverter(v => v is true ? Visibility.Visible : Visibility.Collapsed),
+        });
+        thumb.Children.Add(favBadge);
         if (item.IsRecording)
         {
             var tag = new Border
@@ -72,6 +87,8 @@ public static class ClipCard
                 Orientation = Orientation.Horizontal, Opacity = 0, Margin = new Thickness(8),
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
             };
+            actions.Children.Add(MiniButton(ClipPreview.StarIcon, "Favori",
+                () => { ClipLibrary.SetFavorite(item, !item.IsFavorite); Ui.Pop(favBadge, 1.4); }));
             actions.Children.Add(MiniButton("M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z", "Afficher dans le dossier",
                 () => Process.Start("explorer.exe", $"/select,\"{item.Path}\"")));
             thumb.Children.Add(actions);
@@ -154,130 +171,3 @@ public sealed class FuncConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
 }
 
-/// <summary>Gallery of all clips.</summary>
-public sealed class ClipsPage : UserControl
-{
-    private readonly ClipService _svc;
-    private readonly WrapPanel _grid = new();
-    private readonly TextBlock _count = Ui.Text("", "Sub", 14);
-    private readonly StackPanel _empty = new() { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 80, 0, 0), Visibility = Visibility.Collapsed };
-
-    public ClipsPage(ClipService svc)
-    {
-        _svc = svc;
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 22) };
-        var folder = Ui.Button("Ouvrir le dossier", "GhostButton", OpenFolder, "M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z");
-        folder.VerticalAlignment = VerticalAlignment.Center;
-        DockPanel.SetDock(folder, Dock.Right);
-        header.Children.Add(folder);
-        var titles = new StackPanel();
-        titles.Children.Add(Ui.Text("Mes clips", "H1"));
-        _count.Margin = new Thickness(0, 4, 0, 0);
-        titles.Children.Add(_count);
-        header.Children.Add(titles);
-
-        var bigIcon = Ui.Icon("M4,5 L20,5 L20,19 L4,19 Z M10,9 L15,12 L10,15 Z", 46, Ui.Brush("Surface3"), 1.6);
-        _empty.Children.Add(bigIcon);
-        var e1 = Ui.Text("Aucun clip pour l'instant", "Body", 17);
-        e1.HorizontalAlignment = HorizontalAlignment.Center;
-        e1.Margin = new Thickness(0, 16, 0, 4);
-        e1.FontWeight = FontWeights.SemiBold;
-        _empty.Children.Add(e1);
-        var e2 = Ui.Text($"Lance un jeu et appuie sur {Ui.HotkeyText(svc.Settings)}, ou {Ui.RecordHotkeyText(svc.Settings)} pour un enregistrement libre.", "Sub");
-        e2.HorizontalAlignment = HorizontalAlignment.Center;
-        _empty.Children.Add(e2);
-
-        var body = new Grid();
-        body.Children.Add(_grid);
-        body.Children.Add(_empty);
-        var dock = new DockPanel();
-        DockPanel.SetDock(header, Dock.Top);
-        dock.Children.Add(header);
-        dock.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(0, 0, -16, 0), Padding = new Thickness(0, 0, 16, 0) });
-        Content = dock;
-
-        Ui.Enter(titles, 0);
-        // rebuilding every tile on each visit made page changes stutter: only reload when something changed
-        Loaded += (_, _) => { if (_dirty) Reload(); };
-        _svc.ClipSaved += OnSaved;
-        _svc.SettingsChanged += OnSettings;
-        ClipLibrary.Deleted += OnDeleted;
-        _folder = svc.Settings.OutputFolder;
-    }
-
-    private bool _dirty = true;
-    private string _folder;
-    private readonly Dictionary<string, Border> _cards = new(StringComparer.OrdinalIgnoreCase);
-
-    public void Detach()
-    {
-        _svc.ClipSaved -= OnSaved;
-        _svc.SettingsChanged -= OnSettings;
-        ClipLibrary.Deleted -= OnDeleted;
-    }
-
-    private void OnSaved(string _, bool __) { _dirty = true; if (IsLoaded) Reload(); }
-
-    private void OnSettings()
-    {
-        if (string.Equals(_folder, _svc.Settings.OutputFolder, StringComparison.OrdinalIgnoreCase)) return;
-        _folder = _svc.Settings.OutputFolder;
-        _dirty = true;
-        if (IsLoaded) Reload();
-    }
-
-    private void Reload()
-    {
-        _dirty = false;
-        var clips = ClipLibrary.List(_svc.Settings.OutputFolder);
-        _grid.Children.Clear();
-        _cards.Clear();
-        UpdateCount(clips.Count);
-        int i = 0;
-        foreach (var c in clips)
-        {
-            var card = ClipCard.Build(c, small: false, onDelete: Delete);
-            card.Margin = new Thickness(0, 0, 18, 22);
-            _cards[c.Path] = card;
-            _grid.Children.Add(card);
-            Ui.Enter(card, Math.Min(i++, 16) * 35, 18, 380);
-            _ = ClipLibrary.LoadAsync(c, _svc.FfmpegPath);
-        }
-    }
-
-    private void UpdateCount(int n)
-    {
-        _count.Text = n switch { 0 => "Rien pour le moment", 1 => "1 clip", _ => $"{n} clips" };
-        _empty.Visibility = n == 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (n == 0) Ui.Enter(_empty);
-    }
-
-    private void Delete(ClipItem item, Border card)
-    {
-        try { ClipLibrary.Delete(item); }
-        catch (Exception ex) { Log.Write("Delete: " + ex.Message); }
-    }
-
-    /// <summary>A clip was deleted (here or from the preview): shrink its tile away.</summary>
-    private void OnDeleted(string path)
-    {
-        if (!_cards.Remove(path, out var card)) return;
-        var st = new ScaleTransform(1, 1);
-        card.RenderTransformOrigin = new Point(0.5, 0.5);
-        card.RenderTransform = st;
-        card.IsHitTestVisible = false;
-        Ui.Animate(st, ScaleTransform.ScaleXProperty, 0.8, 220);
-        Ui.Animate(st, ScaleTransform.ScaleYProperty, 0.8, 220);
-        Ui.Animate(card, OpacityProperty, 0, 220, done: () =>
-        {
-            _grid.Children.Remove(card);
-            UpdateCount(_grid.Children.Count);
-        });
-    }
-
-    private void OpenFolder()
-    {
-        Directory.CreateDirectory(_svc.Settings.OutputFolder);
-        Process.Start("explorer.exe", $"\"{_svc.Settings.OutputFolder}\"");
-    }
-}

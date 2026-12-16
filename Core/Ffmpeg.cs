@@ -133,15 +133,20 @@ public static class Ffmpeg
         _ => "null", // NVENC and AMF take D3D11 frames directly: no copy to system memory.
     };
 
-    public static string EncoderArgs(string encoder, int bitrateK, int gop)
+    /// <summary>
+    /// Variable bitrate driven by quality: calm scenes (menus, desktop) take far less space than action,
+    /// which still gets up to maxK. cq is the quality target (lower = sharper, bigger).
+    /// </summary>
+    public static string EncoderArgs(string encoder, int targetK, int maxK, int cq, int gop)
     {
-        string rate = $"-b:v {bitrateK}k -maxrate {bitrateK}k -bufsize {bitrateK * 2}k -g {gop} -bf 0";
+        string gopArgs = $"-g {gop} -bf 0";
+        string cap = $"-maxrate {maxK}k -bufsize {maxK * 2}k";
         return encoder switch
         {
-            "h264_nvenc" => $"-c:v h264_nvenc -preset p3 -tune ll -rc cbr -forced-idr 1 {rate}",
-            "h264_amf" => $"-c:v h264_amf -usage lowlatency -quality speed -rc cbr {rate}",
-            "h264_qsv" => $"-c:v h264_qsv -preset veryfast {rate}",
-            _ => $"-c:v libx264 -preset ultrafast -tune zerolatency {rate}",
+            "h264_nvenc" => $"-c:v h264_nvenc -preset p4 -tune hq -rc vbr -cq {cq} -b:v 0 {cap} -spatial-aq 1 -forced-idr 1 {gopArgs}",
+            "h264_amf" => $"-c:v h264_amf -usage transcoding -quality balanced -rc vbr_peak -b:v {targetK}k {cap} {gopArgs}",
+            "h264_qsv" => $"-c:v h264_qsv -preset veryfast -b:v {targetK}k {cap} {gopArgs}",
+            _ => $"-c:v libx264 -preset ultrafast -tune zerolatency -crf {cq + 2} {cap} {gopArgs}",
         };
     }
 
@@ -152,7 +157,7 @@ public static class Ffmpeg
         {
             string args = $"-hide_banner -loglevel error -nostdin " +
                           $"-filter_complex \"ddagrab=output_idx={monitor}:framerate=30,{PrepFilter(enc)}\" " +
-                          $"-frames:v 10 {EncoderArgs(enc, 4000, 60)} -f null -";
+                          $"-frames:v 10 {EncoderArgs(enc, 4000, 6000, 25, 60)} -f null -";
             var (code, err) = Run(exe, args, 15000);
             Log.Write($"Encoder test {enc}: exit {code} {err.Trim()}");
             if (code == 0) return enc;

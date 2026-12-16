@@ -87,6 +87,36 @@ public partial class MainWindow : Window
     public void ShowPage(int index) => _nav[index].IsChecked = true;
 
     private ClipPreview? _preview;
+    private Rect _normalBounds;
+    private WindowState _normalState;
+    private bool _isFullscreen;
+
+    /// <summary>Video full screen: the window covers the whole monitor (taskbar included), then comes back.</summary>
+    public void SetFullscreen(bool on)
+    {
+        if (on == _isFullscreen) return;
+        _isFullscreen = on;
+        if (on)
+        {
+            _normalState = WindowState;
+            _normalBounds = new Rect(Left, Top, Width, Height);
+            if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+            var screen = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).Bounds;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            Topmost = true;
+            Left = screen.Left / dpi.DpiScaleX;
+            Top = screen.Top / dpi.DpiScaleY;
+            Width = screen.Width / dpi.DpiScaleX;
+            Height = screen.Height / dpi.DpiScaleY;
+        }
+        else
+        {
+            Topmost = false;
+            Left = _normalBounds.Left; Top = _normalBounds.Top;
+            Width = _normalBounds.Width; Height = _normalBounds.Height;
+            WindowState = _normalState;
+        }
+    }
 
     /// <summary>Plays a clip inside Clipr (instead of the Windows player).</summary>
     public void OpenPreview(ClipItem item)

@@ -209,6 +209,7 @@ public sealed class HomePage : UserControl
         _svc.SaveStarted += OnSaveStarted;
         _svc.ClipSaved += OnSaved;
         ClipLibrary.Deleted += OnDeleted;
+        ClipLibrary.Changed += OnLibraryChanged;
         Theme.Changed += Refresh;
         _tick.Tick += (_, _) => UpdateTimer();
         Unloaded += (_, _) => { StopPulse(); _tick.Stop(); };
@@ -223,6 +224,7 @@ public sealed class HomePage : UserControl
         _svc.SaveStarted -= OnSaveStarted;
         _svc.ClipSaved -= OnSaved;
         ClipLibrary.Deleted -= OnDeleted;
+        ClipLibrary.Changed -= OnLibraryChanged;
         Theme.Changed -= Refresh;
         _tick.Stop();
     }
@@ -447,6 +449,12 @@ public sealed class HomePage : UserControl
         LoadRecent();
     }
 
+    private void OnLibraryChanged()
+    {
+        _recentDirty = true;
+        if (IsLoaded) LoadRecent();
+    }
+
     private void OnDeleted(string path)
     {
         _recentDirty = true;
@@ -456,7 +464,7 @@ public sealed class HomePage : UserControl
     private void LoadRecent()
     {
         _recentDirty = false;
-        var clips = ClipLibrary.List(_svc.Settings.OutputFolder).Take(4).ToList();
+        var clips = ClipLibrary.ListAll(_svc.Settings.OutputFolder).Take(4).ToList();
         _recent.Children.Clear();
         if (clips.Count == 0)
         {

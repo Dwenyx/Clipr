@@ -35,15 +35,76 @@ public sealed class ReplayBuffer : IDisposable
         _restartTimer = new System.Threading.Timer(_ => SafeStart(), null, Timeout.Infinite, Timeout.Infinite);
     }
 
-    private int Bitrate => BitrateFor(_s.Quality, _s.Fps);
-
-    /// <summary>Video bitrate in kbit/s. Base values are for 60 fps; more images need more bits, but not proportionally.</summary>
-    public static int BitrateFor(Quality q, int fps)
+    /// <summary>Typical and maximum video bitrate (kbit/s) and quality target for a quality / frame rate.</summary>
+    public static (int target, int max, int cq) RateFor(Quality q, int fps)
     {
-        int b = q switch { Quality.Faible => 8000, Quality.Haute => 30000, _ => 15000 };
+        var (target, max, cq) = q switch
+        {
+            Quality.Faible => (4000, 6000, 30),
+            Quality.Haute => (14000, 22000, 21),
+            _ => (8000, 12000, 25),
+        };
         double k = fps switch { <= 30 => 0.67, <= 60 => 1.0, <= 120 => 1.6, _ => 1.8 };
-        return (int)(b * k);
+        return ((int)(target * k), (int)(max * k), cq);
     }
+
+    /// <summary>The buffer always holds at least a minute, so switching between short durations needs no restart.</summary>
+    public static int CapacitySeconds(int clipSeconds) => Math.Max(clipSeconds, 60);
+
+    // ---------------- Carry-over ----------------
+    // A restart of ffmpeg (settings change, game switching to fullscreen, screen mode change…) used to wipe
+    // the buffer, so a clip saved right after was only a few seconds long. The pieces recorded before the
+    // restart are now moved aside and still used when a clip is saved.
+
+    private static volatile bool _discardPrevious;
+    private static string CarryDir => Path.Combine(Log.Dir, "carry");
+
+    /// <summary>Forget the pieces kept from previous runs (the video format changed, or Clipr just started).</summary>
+    public static void ResetCarry()
+    {
+        _discardPrevious = true; // the buffer of the run being replaced has the old format too
+        try { if (Directory.Exists(CarryDir)) Directory.Delete(CarryDir, true); } catch (Exception ex) { Log.Write("Reset carry: " + ex.Message); }
+    }
+
+    private void KeepPreviousPieces()
+    {
+        try
+        {
+            if (_discardPrevious) { _discardPrevious = false; return; }
+            if (!File.Exists(ListPath)) return;
+            var entries = ReadEntries();
+            var pieces = entries.Select(e => e.Path).Where(File.Exists).ToList();
+            if (pieces.Count == 0) return;
+            string current = CurrentSegment(pieces);
+            if (File.Exists(current) && new FileInfo(current).Length > 0 && !pieces.Contains(current)
+                && File.GetLastWriteTimeUtc(current) >= File.GetLastWriteTimeUtc(pieces[^1]))
+                pieces.Add(current);
+            if (pieces.Count == 0) return;
+            Directory.CreateDirectory(CarryDir);
+            long batch = DateTime.UtcNow.Ticks;
+            int i = 0;
+            foreach (var piece in pieces.Where(File.Exists))
+                File.Move(piece, Path.Combine(CarryDir, $"{batch:D20}_{i++:D3}.ts"), overwrite: true);
+            // only the last few minutes are worth keeping
+            var all = Directory.GetFiles(CarryDir, "*.ts").OrderBy(f => f, StringComparer.Ordinal).ToList();
+            var cutoff = DateTime.Now.AddSeconds(-(CapacitySeconds(300) + 30));
+            foreach (var f in all.Take(Math.Max(0, all.Count - 160)).Concat(all.Where(f => File.GetLastWriteTime(f) < cutoff)))
+                try { File.Delete(f); } catch { }
+        }
+        catch (Exception ex) { Log.Write("Keep pieces: " + ex.Message); }
+    }
+
+    /// <summary>Recent pieces from before the last restart(s), oldest first.</summary>
+    private List<string> CarriedPieces(double maxAgeSeconds)
+    {
+        if (!Directory.Exists(CarryDir)) return new List<string>();
+        var cutoff = DateTime.Now.AddSeconds(-maxAgeSeconds);
+        return Directory.GetFiles(CarryDir, "*.ts")
+            .Where(f => File.GetLastWriteTime(f) >= cutoff && new FileInfo(f).Length > 0)
+            .OrderBy(f => f, StringComparer.Ordinal).ToList();
+    }
+
+    private int CapacityWrap() => (int)Math.Ceiling(CapacitySeconds(_s.ClipSeconds) / (double)SegmentSeconds) + 4;
 
     public void Start()
     {
@@ -52,6 +113,8 @@ public sealed class ReplayBuffer : IDisposable
         Directory.CreateDirectory(_bufferDir);
         if (_rec != null) Harvest(); // keep what was recorded before a restart
         _generation++;
+        if (_wrap == 0) _wrap = CapacityWrap(); // needed to find the piece being written by the previous run
+        KeepPreviousPieces();
         foreach (var f in Directory.GetFiles(_bufferDir)) { try { File.Delete(f); } catch { } }
 
         _audio = null;
@@ -63,15 +126,16 @@ public sealed class ReplayBuffer : IDisposable
 
         int fps = _s.Fps;
         int gop = fps * SegmentSeconds;
-        int wrap = _wrap = (int)Math.Ceiling(_s.ClipSeconds / (double)SegmentSeconds) + 4;
+        int wrap = _wrap = CapacityWrap();
 
         var a = new StringBuilder("-hide_banner -loglevel warning ");
         if (_audio != null)
             a.Append($"{_audio.FfmpegInputFormat} -i \"{_audio.PipePath}\" ");
         a.Append($"-filter_complex \"ddagrab=output_idx={_s.MonitorIndex}:framerate={fps}:draw_mouse=1,{Ffmpeg.PrepFilter(_s.Encoder)}[v]\" ");
         a.Append("-map \"[v]\" ");
-        if (_audio != null) a.Append("-map 0:a -c:a aac -b:a 160k ");
-        a.Append(Ffmpeg.EncoderArgs(_s.Encoder, Bitrate, gop)).Append(' ');
+        if (_audio != null) a.Append("-map 0:a -c:a aac -b:a 128k ");
+        var (target, max, cq) = RateFor(_s.Quality, _s.Fps);
+        a.Append(Ffmpeg.EncoderArgs(_s.Encoder, target, max, cq, gop)).Append(' ');
         a.Append($"-force_key_frames \"expr:gte(t,n_forced*{SegmentSeconds})\" ");
         a.Append($"-f segment -segment_time {SegmentSeconds} -segment_wrap {wrap} -segment_format mpegts -reset_timestamps 1 ");
         a.Append($"-segment_list \"{ListPath}\" -segment_list_type csv -segment_list_size {wrap} ");
@@ -161,6 +225,13 @@ public sealed class ReplayBuffer : IDisposable
         string current = CurrentSegment(finished);
         if (File.Exists(current) && new FileInfo(current).Length > 0 && !segments.Contains(current))
             segments.Add(current);
+        // not enough since the last restart: complete with what was recorded just before it
+        int missing = needed - segments.Count + (segments.Contains(current) ? 1 : 0);
+        if (missing > 0)
+        {
+            var carried = CarriedPieces(_s.ClipSeconds + 20);
+            segments.InsertRange(0, carried.Skip(Math.Max(0, carried.Count - missing)));
+        }
         if (segments.Count == 0) throw new InvalidOperationException("Rien à sauvegarder pour l'instant.");
         return Join(segments, "Clip");
     }
