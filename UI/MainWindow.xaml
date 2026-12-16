@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Clipr" Width="980" Height="620" MinWidth="820" MinHeight="540"
-        WindowStartupLocation="CenterScreen" Background="{StaticResource Bg}"
-        FontFamily="{StaticResource UiFont}" Icon="pack://application:,,,/Assets/Clipr.ico"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Bg}"
+        FontFamily="{DynamicResource UiFont}" Icon="pack://application:,,,/Assets/Clipr.ico"
         UseLayoutRounding="True">
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
@@ -15,7 +15,7 @@
     </Grid.ColumnDefinitions>
 
     <!-- Sidebar -->
-    <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <Grid Margin="14,0,14,16">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
@@ -24,15 +24,15 @@
         </Grid.RowDefinitions>
         <StackPanel Orientation="Horizontal" Margin="10,22,0,26">
           <ContentControl x:Name="LogoHost" Width="30" Height="30" Focusable="False"/>
-          <TextBlock Text="Clipr" Margin="11,0,0,1" FontSize="20" FontWeight="SemiBold" FontFamily="{StaticResource DisplayFont}"
-                     Foreground="{StaticResource Text}" VerticalAlignment="Center"/>
+          <TextBlock Text="Clipr" Margin="11,0,0,1" FontSize="20" FontWeight="SemiBold" FontFamily="{DynamicResource DisplayFont}"
+                     Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
         </StackPanel>
 
         <Grid Grid.Row="1">
           <!-- Sliding selection pill -->
-          <Border x:Name="NavPill" Height="40" VerticalAlignment="Top" CornerRadius="10" Background="{StaticResource Surface3}" Margin="0,2,0,0">
+          <Border x:Name="NavPill" Height="40" VerticalAlignment="Top" CornerRadius="10" Background="{DynamicResource Surface3}" Margin="0,2,0,0">
             <Border.RenderTransform><TranslateTransform x:Name="PillMove"/></Border.RenderTransform>
-            <Border Width="3" Height="18" CornerRadius="2" Background="{StaticResource Accent}" HorizontalAlignment="Left" Margin="0"/>
+            <Border Width="3" Height="18" CornerRadius="2" Background="{DynamicResource Accent}" HorizontalAlignment="Left" Margin="0"/>
           </Border>
           <StackPanel x:Name="NavList">
             <RadioButton x:Name="NavHome" Style="{StaticResource NavItem}" Content="Accueil" IsChecked="True"
@@ -48,12 +48,12 @@
 
         <!-- Update card (inserted from code) + live status chip -->
         <StackPanel x:Name="SidebarBottom" Grid.Row="2">
-        <Border CornerRadius="12" Background="{StaticResource Surface2}" Padding="12,10">
+        <Border CornerRadius="12" Background="{DynamicResource Surface2}" Padding="12,10">
           <StackPanel Orientation="Horizontal">
             <Grid Width="10" Height="10" VerticalAlignment="Center">
-              <Ellipse x:Name="ChipDot" Fill="{StaticResource Accent}"/>
+              <Ellipse x:Name="ChipDot" Fill="{DynamicResource Accent}"/>
             </Grid>
-            <TextBlock x:Name="ChipText" Text="…" Margin="10,0,0,0" FontSize="12.5" Foreground="{StaticResource SubText}" VerticalAlignment="Center"/>
+            <TextBlock x:Name="ChipText" Text="…" Margin="10,0,0,0" FontSize="12.5" Foreground="{DynamicResource SubText}" VerticalAlignment="Center"/>
           </StackPanel>
         </Border>
         </StackPanel>
@@ -61,7 +61,10 @@
     </Border>
 
     <!-- Content -->
-    <Grid Grid.Column="1">
+    <Grid Grid.Column="1" ClipToBounds="True">
+      <!-- soft accent glow, follows the chosen color -->
+      <Ellipse Width="760" Height="560" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-300,-300,0"
+               Fill="{DynamicResource AccentGlow}" IsHitTestVisible="False"/>
       <ContentControl x:Name="PageHost" Margin="36,48,36,28" Focusable="False">
         <ContentControl.RenderTransform><TranslateTransform x:Name="PageMove"/></ContentControl.RenderTransform>
       </ContentControl>
@@ -78,17 +81,20 @@
 
       <!-- In-app toast -->
       <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,26"
-              CornerRadius="14" Background="{StaticResource Surface3}" Padding="16,12" Opacity="0" IsHitTestVisible="False">
+              CornerRadius="14" Background="{DynamicResource Surface3}" Padding="16,12" Opacity="0" IsHitTestVisible="False">
         <Border.RenderTransform><TranslateTransform x:Name="ToastMove" Y="30"/></Border.RenderTransform>
         <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.45" Color="Black"/></Border.Effect>
         <StackPanel Orientation="Horizontal">
           <Grid Width="22" Height="22">
-            <Ellipse x:Name="ToastDot" Fill="{StaticResource Green}"/>
+            <Ellipse x:Name="ToastDot" Fill="{DynamicResource Green}"/>
             <Path x:Name="ToastIcon" Data="M6,11.5 L9.5,15 L16,8" Stroke="#0E0E12" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
           </Grid>
-          <TextBlock x:Name="ToastText" Margin="12,0,4,0" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource Text}"/>
+          <TextBlock x:Name="ToastText" Margin="12,0,4,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource Text}"/>
         </StackPanel>
       </Border>
     </Grid>
+
+    <!-- Video preview and other overlays -->
+    <Grid x:Name="OverlayHost" Grid.ColumnSpan="2"/>
   </Grid>
 </Window>

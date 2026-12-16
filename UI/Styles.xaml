@@ -3,8 +3,8 @@
   <!-- Loaded by Theme.Apply after the palette is set, so the chosen colors are used. -->
       <!-- Primary button: accent, springy press -->
       <Style x:Key="PrimaryButton" TargetType="Button">
-        <Setter Property="Foreground" Value="{StaticResource OnAccent}"/>
-        <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
         <Setter Property="FontSize" Value="14"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Padding" Value="22,11"/>
@@ -15,17 +15,18 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border x:Name="Bd" CornerRadius="12" Padding="{TemplateBinding Padding}">
-                <Border.Background><SolidColorBrush Color="{StaticResource AccentColor}"/></Border.Background>
-                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              </Border>
+              <Grid>
+                <Border x:Name="Bd" CornerRadius="12" Background="{DynamicResource Accent}"/>
+                <Border x:Name="Hover" CornerRadius="12" Background="White" Opacity="0"/>
+                <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Grid>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                   <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                    <ColorAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="{StaticResource AccentHoverColor}" Duration="0:0:0.15"/>
+                    <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0.16" Duration="0:0:0.15"/>
                   </Storyboard></BeginStoryboard></Trigger.EnterActions>
                   <Trigger.ExitActions><BeginStoryboard><Storyboard>
-                    <ColorAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="{StaticResource AccentColor}" Duration="0:0:0.25"/>
+                    <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.25"/>
                   </Storyboard></BeginStoryboard></Trigger.ExitActions>
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
@@ -39,7 +40,7 @@
                   </Storyboard></BeginStoryboard></Trigger.ExitActions>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
-                  <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
+                  <Setter Property="Opacity" Value="0.4"/>
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -49,8 +50,8 @@
 
       <!-- Secondary button: subtle surface -->
       <Style x:Key="GhostButton" TargetType="Button">
-        <Setter Property="Foreground" Value="{StaticResource Text}"/>
-        <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="Padding" Value="14,8"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -60,17 +61,18 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border x:Name="Bd" CornerRadius="10" Padding="{TemplateBinding Padding}">
-                <Border.Background><SolidColorBrush Color="{StaticResource Surface2Color}"/></Border.Background>
-                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              </Border>
+              <Grid>
+                <Border x:Name="Bd" CornerRadius="10" Background="{DynamicResource Surface2}"/>
+                <Border x:Name="Hover" CornerRadius="10" Background="White" Opacity="0"/>
+                <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Grid>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                   <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                    <ColorAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="{StaticResource Surface3Color}" Duration="0:0:0.15"/>
+                    <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0.07" Duration="0:0:0.15"/>
                   </Storyboard></BeginStoryboard></Trigger.EnterActions>
                   <Trigger.ExitActions><BeginStoryboard><Storyboard>
-                    <ColorAnimation Storyboard.TargetName="Bd" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="{StaticResource Surface2Color}" Duration="0:0:0.25"/>
+                    <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.25"/>
                   </Storyboard></BeginStoryboard></Trigger.ExitActions>
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
@@ -83,6 +85,9 @@
                     <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.3"><DoubleAnimation.EasingFunction><BackEase Amplitude="0.6" EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
                   </Storyboard></BeginStoryboard></Trigger.ExitActions>
                 </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.4"/>
+                </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
           </Setter.Value>
@@ -93,7 +98,7 @@
       <Style x:Key="CaptionButton" TargetType="Button">
         <Setter Property="Width" Value="46"/>
         <Setter Property="Height" Value="34"/>
-        <Setter Property="Foreground" Value="{StaticResource SubText}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SubText}"/>
         <Setter Property="Focusable" Value="False"/>
         <Setter Property="Template">
           <Setter.Value>
@@ -103,8 +108,8 @@
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="Bd" Property="Background" Value="{StaticResource Surface2}"/>
-                  <Setter Property="Foreground" Value="{StaticResource Text}"/>
+                  <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Surface2}"/>
+                  <Setter Property="Foreground" Value="{DynamicResource Text}"/>
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -114,8 +119,8 @@
 
       <!-- Sidebar navigation item -->
       <Style x:Key="NavItem" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="{StaticResource SubText}"/>
-        <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SubText}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
         <Setter Property="FontSize" Value="14"/>
         <Setter Property="Height" Value="44"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -143,7 +148,7 @@
                   </Storyboard></BeginStoryboard></Trigger.ExitActions>
                 </Trigger>
                 <Trigger Property="IsChecked" Value="True">
-                  <Setter Property="Foreground" Value="{StaticResource Text}"/>
+                  <Setter Property="Foreground" Value="{DynamicResource Text}"/>
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -158,21 +163,22 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="CheckBox">
-              <Border x:Name="Track" Width="42" Height="24" CornerRadius="12" BorderThickness="0">
-                <Border.Background><SolidColorBrush Color="{StaticResource Surface3Color}"/></Border.Background>
+              <Grid Width="42" Height="24">
+                <Border CornerRadius="12" Background="{DynamicResource Surface3}"/>
+                <Border x:Name="On" CornerRadius="12" Background="{DynamicResource Accent}" Opacity="0"/>
                 <Ellipse x:Name="Knob" Width="18" Height="18" Fill="White" HorizontalAlignment="Left" Margin="3,0,0,0">
                   <Ellipse.RenderTransform><TranslateTransform X="0"/></Ellipse.RenderTransform>
                 </Ellipse>
-              </Border>
+              </Grid>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsChecked" Value="True">
                   <Trigger.EnterActions><BeginStoryboard><Storyboard>
                     <DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="18" Duration="0:0:0.28"><DoubleAnimation.EasingFunction><BackEase Amplitude="0.45" EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                    <ColorAnimation Storyboard.TargetName="Track" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="{StaticResource AccentColor}" Duration="0:0:0.2"/>
+                    <DoubleAnimation Storyboard.TargetName="On" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.2"/>
                   </Storyboard></BeginStoryboard></Trigger.EnterActions>
                   <Trigger.ExitActions><BeginStoryboard><Storyboard>
                     <DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="0" Duration="0:0:0.28"><DoubleAnimation.EasingFunction><BackEase Amplitude="0.45" EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                    <ColorAnimation Storyboard.TargetName="Track" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="{StaticResource Surface3Color}" Duration="0:0:0.2"/>
+                    <DoubleAnimation Storyboard.TargetName="On" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2"/>
                   </Storyboard></BeginStoryboard></Trigger.ExitActions>
                 </Trigger>
               </ControlTemplate.Triggers>
@@ -183,32 +189,32 @@
 
       <!-- Cards & text -->
       <Style x:Key="Card" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource Surface}"/>
+        <Setter Property="Background" Value="{DynamicResource Surface}"/>
         <Setter Property="CornerRadius" Value="16"/>
         <Setter Property="Padding" Value="22"/>
       </Style>
       <Style x:Key="H1" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource DisplayFont}"/>
         <Setter Property="FontSize" Value="28"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{StaticResource Text}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
       </Style>
       <Style x:Key="H2" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{StaticResource SubText}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SubText}"/>
         <Setter Property="Margin" Value="4,0,0,10"/>
       </Style>
       <Style x:Key="Body" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
         <Setter Property="FontSize" Value="14"/>
-        <Setter Property="Foreground" Value="{StaticResource Text}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
         <Setter Property="TextWrapping" Value="Wrap"/>
       </Style>
       <Style x:Key="Sub" TargetType="TextBlock" BasedOn="{StaticResource Body}">
         <Setter Property="FontSize" Value="13"/>
-        <Setter Property="Foreground" Value="{StaticResource SubText}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SubText}"/>
       </Style>
 
       <!-- Slim scrollbar -->

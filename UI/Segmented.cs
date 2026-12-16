@@ -30,7 +30,6 @@ public sealed class Segmented : Border
             CornerRadius = new CornerRadius(8),
             HorizontalAlignment = HorizontalAlignment.Left,
             RenderTransform = _move,
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 1, Opacity = 0.3 },
         };
         int i = 0;
         foreach (var o in options)
@@ -60,6 +59,16 @@ public sealed class Segmented : Border
     }
 
     public int SelectedIndex => _selected;
+
+    /// <summary>Moves the selection from code (another page changed the value): no sound, no event.</summary>
+    public void SetSelected(int index)
+    {
+        index = Math.Clamp(index, 0, _labels.Count - 1);
+        if (index == _selected) return;
+        _selected = index;
+        Place(true);
+        UpdateLabels();
+    }
 
     private void Select(int index, bool user)
     {

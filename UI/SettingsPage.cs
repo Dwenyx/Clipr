@@ -10,10 +10,15 @@ namespace Clipr.UI;
 public sealed class SettingsPage : UserControl
 {
     private static readonly int[] Durations = { 15, 30, 60, 120, 300 };
+    private static readonly int[] FpsOptions = { 30, 60, 120, 144 };
     private readonly ClipService _svc;
     private Settings _s;
-    private readonly TextBlock _folderText = Ui.Text("", "Sub");
+    private readonly TextBlock _folderText = Ui.Text("", "Body");
+    private readonly TextBlock _folderInfo = Ui.Text("", "Sub", 12.5);
     private readonly TextBlock _encoderText = Ui.Text("", "Sub");
+    private readonly TextBlock _qualityNumbers = Ui.Text("", "Body", 13.5);
+    private readonly TextBlock _qualityText = Ui.Text("", "Sub", 12.5);
+    private readonly Segmented _dur;
     private HotkeyBox? _capturing;
 
     public SettingsPage(ClipService svc)
@@ -26,32 +31,30 @@ public sealed class SettingsPage : UserControl
         intro.Margin = new Thickness(0, 4, 0, 24);
         root.Children.Add(intro);
 
-        // --- Appearance ---
-        var look = Section(root, "APPARENCE");
-        var swatches = new SwatchPicker(Theme.Accents, _s.AccentHex);
-        swatches.Picked += hex => ChangeTheme(s => s.AccentHex = hex);
-        Row(look, "Couleur", "Boutons, sélection et indicateurs.", swatches);
-        var themeIndex = Math.Max(0, Array.FindIndex(Theme.Themes, t => t.Name == _s.Theme));
-        var theme = new Segmented(Theme.Themes.Select(t => t.Name), themeIndex);
-        theme.SelectionChanged += i => ChangeTheme(s => s.Theme = Theme.Themes[i].Name);
-        Row(look, "Fond", "Noir profond, Graphite plus doux, ou Minuit légèrement bleuté.", theme);
-        Row(look, "Animations", "Désactive-les pour une interface instantanée.", Switch(_s.Animations, v =>
-        {
-            Ui.AnimationsEnabled = v;
-            Change(s => s.Animations = v);
-        }), last: true);
-
         // --- Capture ---
         var cap = Section(root, "CAPTURE");
-        var dur = new Segmented(new[] { "15 s", "30 s", "1 min", "2 min", "5 min" }, Math.Max(0, Array.IndexOf(Durations, _s.ClipSeconds)));
-        dur.SelectionChanged += i => Change(s => s.ClipSeconds = Durations[i]);
-        Row(cap, "Durée du clip", "Ce qui est sauvé quand tu appuies sur le raccourci.", dur);
-        var fps = new Segmented(new[] { "30 im/s", "60 im/s" }, _s.Fps >= 60 ? 1 : 0);
-        fps.SelectionChanged += i => Change(s => s.Fps = i == 1 ? 60 : 30);
-        Row(cap, "Fluidité", "30 im/s est encore plus léger pour ton PC.", fps);
+        _dur = new Segmented(new[] { "15 s", "30 s", "1 min", "2 min", "5 min" }, Math.Max(0, Array.IndexOf(Durations, _s.ClipSeconds)));
+        _dur.SelectionChanged += i => Change(s => s.ClipSeconds = Durations[i]);
+        Row(cap, "Durée du clip", "Ce qui est sauvé quand tu appuies sur le raccourci.", _dur);
+        var fps = new Segmented(FpsOptions.Select(f => $"{f}"), Math.Max(0, Array.IndexOf(FpsOptions, _s.Fps)));
+        fps.SelectionChanged += i => Change(s => s.Fps = FpsOptions[i]);
+        Row(cap, "Images par seconde", "120 et 144 : ultra fluide et parfait pour les ralentis, si ton écran et ta carte graphique suivent.", fps);
         var q = new Segmented(new[] { "Faible", "Moyenne", "Haute" }, (int)_s.Quality);
         q.SelectionChanged += i => Change(s => s.Quality = (Quality)i);
-        Row(cap, "Qualité", "Haute = plus net, mais fichiers plus lourds.", q);
+        Row(cap, "Qualité", "Plus la qualité est haute, plus l'image est nette et les fichiers lourds.", q, last: true);
+        var infoStack = new StackPanel();
+        infoStack.Children.Add(_qualityNumbers);
+        _qualityText.Margin = new Thickness(0, 3, 0, 0);
+        infoStack.Children.Add(_qualityText);
+        var infoIcon = Ui.Icon("M12,3 A9,9 0 1 1 11.99,3 Z M12,11 L12,16.5 M12,7.6 L12,7.7", 18, Ui.Brush("Accent"), 1.8);
+        infoIcon.VerticalAlignment = VerticalAlignment.Top;
+        infoIcon.Margin = new Thickness(0, 1, 12, 0);
+        var infoRow = new DockPanel();
+        DockPanel.SetDock(infoIcon, Dock.Left);
+        infoRow.Children.Add(infoIcon);
+        infoRow.Children.Add(infoStack);
+        cap.Children.Add(new Border { Background = Ui.Brush("Surface2"), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 11, 14, 12), Margin = new Thickness(0, 0, 0, 12), Child = infoRow });
+        Separator(cap);
         var screens = System.Windows.Forms.Screen.AllScreens;
         if (screens.Length > 1)
         {
@@ -60,19 +63,63 @@ public sealed class SettingsPage : UserControl
             Row(cap, "Écran", "★ = écran principal.", mon);
         }
         Row(cap, "Son du PC", "Le son du jeu, de Discord, etc.", Switch(_s.RecordSystemAudio, v => Change(s => s.RecordSystemAudio = v)), last: true);
+        UpdateQualityInfo();
+
+        // --- Where videos go ---
+        var where = Section(root, "EMPLACEMENT DES VIDÉOS");
+        var badge = new Grid { Width = 42, Height = 42, VerticalAlignment = VerticalAlignment.Center };
+        badge.Children.Add(new Border { CornerRadius = new CornerRadius(12), Background = Ui.Brush("Accent"), Opacity = 0.16 });
+        badge.Children.Add(Ui.Icon("M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z", 20, Ui.Brush("Accent"), 1.9));
+        _folderText.TextTrimming = TextTrimming.CharacterEllipsis;
+        _folderText.TextWrapping = TextWrapping.NoWrap;
+        _folderText.FontWeight = FontWeights.SemiBold;
+        var ftexts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 16, 0) };
+        ftexts.Children.Add(_folderText);
+        _folderInfo.Margin = new Thickness(0, 3, 0, 0);
+        ftexts.Children.Add(_folderInfo);
+        var open = Ui.Button("Ouvrir", "GhostButton", OpenFolder);
+        var change = Ui.Button("Changer…", "PrimaryButton", PickFolder);
+        change.Padding = new Thickness(16, 8, 16, 8);
+        change.FontSize = 13;
+        change.Margin = new Thickness(8, 0, 0, 0);
+        var fbuttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        fbuttons.Children.Add(open);
+        fbuttons.Children.Add(change);
+        var fgrid = new Grid { Margin = new Thickness(0, 14, 0, 14) };
+        fgrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        fgrid.ColumnDefinitions.Add(new ColumnDefinition());
+        fgrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        fgrid.Children.Add(badge);
+        Grid.SetColumn(ftexts, 1); fgrid.Children.Add(ftexts);
+        Grid.SetColumn(fbuttons, 2); fgrid.Children.Add(fbuttons);
+        where.Children.Add(fgrid);
+        UpdateFolder();
 
         // --- Shortcuts ---
         var sc = Section(root, "RACCOURCIS");
         Row(sc, "Sauver un clip", "Les dernières secondes, d'une touche.", new HotkeyBox(this, () => _s.Hotkey, k => _s.Hotkey = k));
         Row(sc, "Enregistrement libre", "Démarre, puis arrête quand tu veux.", new HotkeyBox(this, () => _s.RecordHotkey, k => _s.RecordHotkey = k), last: true);
 
-        // --- Clips ---
-        var cl = Section(root, "CLIPS");
-        var change = Ui.Button("Changer", "GhostButton", PickFolder);
-        _folderText.Text = _s.OutputFolder;
-        _folderText.TextTrimming = TextTrimming.CharacterEllipsis;
-        _folderText.TextWrapping = TextWrapping.NoWrap;
-        Row(cl, "Dossier des clips", null, change, last: true, extra: _folderText);
+        // --- Appearance ---
+        var look = Section(root, "APPARENCE");
+        var swatches = new SwatchPicker(Theme.Accents, _s.AccentHex);
+        swatches.Picked += hex => ChangeTheme(s => s.AccentHex = hex);
+        Row(look, "Couleur", "Boutons, sélection et indicateurs.", swatches);
+        var themes = new ThemePicker(Theme.Themes, _s.Theme);
+        themes.Picked += name => ChangeTheme(s => s.Theme = name);
+        var themeLabel = Ui.Text("Fond", "Body");
+        themeLabel.Margin = new Thickness(0, 12, 0, 2);
+        look.Children.Add(themeLabel);
+        var themeHint = Ui.Text("Chaque fond a sa teinte ; elle se mélange légèrement à ta couleur.", "Sub", 12.5);
+        look.Children.Add(themeHint);
+        themes.Margin = new Thickness(0, 12, 0, 14);
+        look.Children.Add(themes);
+        Separator(look);
+        Row(look, "Animations", "Désactive-les pour une interface instantanée.", Switch(_s.Animations, v =>
+        {
+            Ui.AnimationsEnabled = v;
+            Change(s => s.Animations = v);
+        }), last: true);
 
         // --- Sounds ---
         var snd = Section(root, "SONS ET NOTIFICATIONS");
@@ -94,7 +141,7 @@ public sealed class SettingsPage : UserControl
         _encoderText.Text = Ffmpeg.FriendlyName(_s.Encoder);
         Row(sys, "Encodage vidéo", null, Ui.Button("Redétecter", "GhostButton", () =>
         {
-            _svc.ApplySettings(_s.Clone(), redetect: true);
+            _svc.ApplySettings(_svc.Settings.Clone(), redetect: true);
             _s = _svc.Settings.Clone();
             _encoderText.Text = "Détection en cours…";
         }), last: true, extra: _encoderText);
@@ -103,9 +150,21 @@ public sealed class SettingsPage : UserControl
         int k = 0;
         foreach (FrameworkElement child in root.Children) Ui.Enter(child, Math.Min(k++, 8) * 40);
         _svc.StateChanged += OnState;
+        _svc.SettingsChanged += OnSettingsChanged;
+        ClipLibrary.Deleted += OnClipsChanged;
+        _svc.ClipSaved += OnClipSaved;
     }
 
-    public void Detach() => _svc.StateChanged -= OnState;
+    public void Detach()
+    {
+        _svc.StateChanged -= OnState;
+        _svc.SettingsChanged -= OnSettingsChanged;
+        ClipLibrary.Deleted -= OnClipsChanged;
+        _svc.ClipSaved -= OnClipSaved;
+    }
+
+    private void OnClipSaved(string path, bool rec) => UpdateFolder();
+    private void OnClipsChanged(string path) => UpdateFolder();
 
     private void OnState()
     {
@@ -116,18 +175,69 @@ public sealed class SettingsPage : UserControl
         }
     }
 
+    /// <summary>Another page (Home) changed a setting: show it here too.</summary>
+    private void OnSettingsChanged()
+    {
+        _s = _svc.Settings.Clone();
+        _dur.SetSelected(Math.Max(0, Array.IndexOf(Durations, _s.ClipSeconds)));
+        UpdateQualityInfo();
+    }
+
     private void Change(Action<Settings> edit)
     {
+        _s = _svc.Settings.Clone();
         edit(_s);
         _svc.ApplySettings(_s.Clone());
     }
 
-    /// <summary>Colors are baked into the styles: rebuild the window (with a fade) on the settings page.</summary>
+    /// <summary>Colors change live: the shared brushes glide to the new palette, nothing is rebuilt.</summary>
     private void ChangeTheme(Action<Settings> edit)
     {
         Change(edit);
-        Dispatcher.BeginInvoke(() => ((App)Application.Current).RebuildWindow(), System.Windows.Threading.DispatcherPriority.Background);
+        Theme.Apply(_svc.Settings, animate: true);
     }
+
+    private void UpdateQualityInfo()
+    {
+        int video = ReplayBuffer.BitrateFor(_s.Quality, _s.Fps);
+        double kbps = video + 160;
+        double perMin = kbps * 60 / 8 / 1000; // Mo
+        double perClip = kbps * _s.ClipSeconds / 8 / 1000;
+        string len = _s.ClipSeconds < 60 ? $"{_s.ClipSeconds} s" : $"{_s.ClipSeconds / 60} min";
+        _qualityNumbers.Text = $"{video / 1000.0:0.#} Mb/s  ·  ≈ {perMin:0} Mo par minute  ·  un clip de {len} ≈ {perClip:0} Mo";
+        _qualityText.Text = (_s.Quality switch
+        {
+            Quality.Faible => "Faible : léger et rapide à envoyer (Discord…). Un peu moins net quand ça bouge beaucoup.",
+            Quality.Haute => "Haute : très net même dans l'action rapide, idéal pour YouTube. Fichiers lourds.",
+            _ => "Moyenne : le bon équilibre. Net en jeu, fichiers raisonnables.",
+        }) + $" En {_s.Fps} images par seconde.";
+    }
+
+    private void UpdateFolder()
+    {
+        _folderText.Text = _svc.Settings.OutputFolder;
+        _folderText.ToolTip = _svc.Settings.OutputFolder;
+        try
+        {
+            var clips = ClipLibrary.List(_svc.Settings.OutputFolder);
+            long bytes = clips.Sum(c => c.SizeBytes);
+            string size = bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} Go" : $"{bytes / (double)(1 << 20):0} Mo";
+            _folderInfo.Text = clips.Count == 0 ? "Aucune vidéo pour l'instant" : $"{clips.Count} vidéo{(clips.Count > 1 ? "s" : "")} · {size}";
+        }
+        catch { _folderInfo.Text = ""; }
+    }
+
+    private void OpenFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(_svc.Settings.OutputFolder);
+            Process.Start("explorer.exe", $"\"{_svc.Settings.OutputFolder}\"");
+        }
+        catch (Exception ex) { Log.Write("Open folder: " + ex.Message); }
+    }
+
+    private static void Separator(StackPanel rows) => rows.Children.Add(new Border { Height = 1, Background = Ui.Brush("Line") });
 
     private static CheckBox Switch(bool value, Action<bool> changed)
     {
@@ -171,11 +281,12 @@ public sealed class SettingsPage : UserControl
 
     private void PickFolder()
     {
-        var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = _s.OutputFolder, Title = "Où ranger tes clips ?" };
+        var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = _svc.Settings.OutputFolder, Title = "Où ranger tes vidéos ?" };
         if (dlg.ShowDialog(Window.GetWindow(this)) == true)
         {
             Change(s => s.OutputFolder = dlg.FolderName);
-            _folderText.Text = dlg.FolderName;
+            UpdateFolder();
+            Ui.Pop(_folderText, 1.04);
         }
     }
 

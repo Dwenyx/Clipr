@@ -21,7 +21,9 @@ public sealed class Settings
     public bool ShowOverlay { get; set; } = true;
     public bool CloseHintShown { get; set; }
     public Keys RecordHotkey { get; set; } = Keys.Alt | Keys.F9;
-    public string AccentHex { get; set; } = "#8B5CF6";
+    public string AccentHex { get; set; } = "#EF4444";
+    /// <summary>2 = red is the default color (0.5.0).</summary>
+    public int SettingsVersion { get; set; }
     public string Theme { get; set; } = "Noir";
     public string SoundPack { get; set; } = "Doux";
     public int SoundVolume { get; set; } = 60;
@@ -39,10 +41,21 @@ public sealed class Settings
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), JsonOpts) ?? new Settings();
+            {
+                var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), JsonOpts) ?? new Settings();
+                if (s.SettingsVersion < 2)
+                {
+                    // violet was the old default: move to the new red default, keep any other choice
+                    if (string.Equals(s.AccentHex, "#8B5CF6", StringComparison.OrdinalIgnoreCase)) s.AccentHex = "#EF4444";
+                    s.SettingsVersion = 2;
+                    try { s.Save(); } catch { }
+                }
+                if (s.Fps is not (30 or 60 or 120 or 144)) s.Fps = 60;
+                return s;
+            }
         }
         catch (Exception ex) { Log.Write("Settings load failed: " + ex.Message); }
-        return new Settings();
+        return new Settings { SettingsVersion = 2 };
     }
 
     public void Save()

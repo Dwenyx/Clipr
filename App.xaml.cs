@@ -21,6 +21,7 @@ public partial class App : Application
         DispatcherUnhandledException += (_, ex) => { Log.Write("UI exception: " + ex.Exception); ex.Handled = true; };
         AppDomain.CurrentDomain.UnhandledException += (_, ex) => Log.Write("Unhandled: " + ex.ExceptionObject);
         var args = e.Args.Select(a => a.ToLowerInvariant()).ToHashSet();
+        SmoothAnimations();
         var startSettings = Settings.Load();
         Ui.AnimationsEnabled = startSettings.Animations;
         Sounds.Configure(startSettings);
@@ -65,6 +66,14 @@ public partial class App : Application
                 Dispatcher.BeginInvoke(() => ShowMain());
         }) { IsBackground = true, Name = "Clipr show signal" }.Start();
 
+        // The splash goes on screen first; the rest starts once it has been drawn.
+        SplashWindow? splash = args.Contains("--tray") ? null : SplashWindow.Begin();
+        _opening = splash != null;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => StartApp(splash));
+    }
+
+    private void StartApp(SplashWindow? splash)
+    {
         _svc = new ClipService(Dispatcher);
         _svc.ClipSaved += (path, recording) =>
         {
@@ -88,23 +97,37 @@ public partial class App : Application
         _ = _svc.InitAsync();
         StartUpdateChecks();
 
-        if (!args.Contains("--tray")) SplashWindow.Run(ShowMain);
+        splash?.Finish(() => { _opening = false; ShowMain(withSplash: false); });
     }
 
-    /// <summary>Re-applies colors and swaps the window for a fresh one at the same place.</summary>
-    public void RebuildWindow()
+    /// <summary>WPF animates at 60 fps by default: follow the screen's refresh rate (120/144 Hz…) instead.</summary>
+    private static void SmoothAnimations()
     {
-        if (_svc == null || _window == null) return;
-        Theme.Apply(_svc.Settings);
-        var old = _window;
-        var fresh = CreateWindow(old.CurrentPage);
-        fresh.WindowStartupLocation = WindowStartupLocation.Manual;
-        fresh.Left = old.Left; fresh.Top = old.Top; fresh.Width = old.Width; fresh.Height = old.Height;
-        fresh.WindowState = old.WindowState;
-        _window = fresh;
-        fresh.Show();
-        old.Tag = "replaced";
-        old.Close();
+        int hz = 60;
+        try
+        {
+            var dm = new DEVMODE { dmSize = (short)System.Runtime.InteropServices.Marshal.SizeOf<DEVMODE>() };
+            if (EnumDisplaySettings(null, -1, ref dm) && dm.dmDisplayFrequency > 1) hz = dm.dmDisplayFrequency;
+        }
+        catch { }
+        System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(
+            typeof(System.Windows.Media.Animation.Timeline), new FrameworkPropertyMetadata { DefaultValue = Math.Clamp(hz, 60, 240) });
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool EnumDisplaySettings(string? deviceName, int modeNum, ref DEVMODE devMode);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private struct DEVMODE
+    {
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+        public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+        public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+        public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
     }
 
     private MainWindow CreateWindow(int page)
@@ -112,7 +135,6 @@ public partial class App : Application
         var w = new MainWindow(_svc!, page);
         w.Closed += (_, _) =>
         {
-            if (Equals(w.Tag, "replaced")) return;
             if (_window == w) _window = null;
             if (_svc!.Settings.CloseHintShown) return;
             _svc.Settings.CloseHintShown = true;
@@ -123,17 +145,30 @@ public partial class App : Application
         return w;
     }
 
-    private void ShowMain()
+    private void ShowMain(bool withSplash = true)
     {
         if (_svc == null) return;
         if (_window == null)
         {
-            _window = CreateWindow(0);
-            _window.Show();
+            // opening from the tray / a shortcut: same loading logo as a cold start
+            if (_opening) return; // the loading logo is already on screen
+            if (withSplash)
+            {
+                _opening = true;
+                SplashWindow.Run(() => { _opening = false; ShowMain(withSplash: false); }, 700);
+                return;
+            }
+            if (_window == null)
+            {
+                _window = CreateWindow(0);
+                _window.Show();
+            }
         }
         if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
         _window.Activate();
     }
+
+    private bool _opening;
 
     // ---------------- Updates ----------------
 

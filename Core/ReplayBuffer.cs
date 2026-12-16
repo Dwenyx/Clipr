@@ -35,14 +35,14 @@ public sealed class ReplayBuffer : IDisposable
         _restartTimer = new System.Threading.Timer(_ => SafeStart(), null, Timeout.Infinite, Timeout.Infinite);
     }
 
-    /// <summary>Video bitrate in kbit/s. 30 fps needs about 2/3 of the 60 fps bitrate.</summary>
-    private int Bitrate
+    private int Bitrate => BitrateFor(_s.Quality, _s.Fps);
+
+    /// <summary>Video bitrate in kbit/s. Base values are for 60 fps; more images need more bits, but not proportionally.</summary>
+    public static int BitrateFor(Quality q, int fps)
     {
-        get
-        {
-            int b = _s.Quality switch { Quality.Faible => 8000, Quality.Haute => 30000, _ => 15000 };
-            return _s.Fps >= 60 ? b : b * 2 / 3;
-        }
+        int b = q switch { Quality.Faible => 8000, Quality.Haute => 30000, _ => 15000 };
+        double k = fps switch { <= 30 => 0.67, <= 60 => 1.0, <= 120 => 1.6, _ => 1.8 };
+        return (int)(b * k);
     }
 
     public void Start()

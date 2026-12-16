@@ -103,8 +103,11 @@ public static class Ui
     // Original mark: a thick open "C" (clip) around a dot (record). White on black.
     private const string LogoArc = "M17.85,13.03 A5.94,5.94 0 1 1 14.97,6.86";
 
-    /// <summary>The Clipr mark. animate = the arc draws itself and the dot pops in.</summary>
-    public static FrameworkElement Logo(double size, bool background = true, bool animate = false, Brush? markBrush = null)
+    /// <summary>
+    /// The Clipr mark: white, no tile. animate = the arc draws itself and the dot pops in;
+    /// spin = the arc keeps turning around the dot (loading indicator).
+    /// </summary>
+    public static FrameworkElement Logo(double size, bool background = false, bool animate = false, Brush? markBrush = null, bool spin = false)
     {
         var mark = markBrush ?? Brushes.White;
         var canvas = new Canvas { Width = 24, Height = 24, UseLayoutRounding = false };
@@ -123,16 +126,26 @@ public static class Ui
             grid.Children.Add(new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(size * 0.225) });
         grid.Children.Add(new Viewbox { Child = canvas, UseLayoutRounding = false, Margin = new Thickness(background ? 0 : -size * 0.18) });
 
+        if (spin)
+        {
+            var rot = new RotateTransform(0, 12, 12); // around the dot
+            arc.RenderTransform = rot;
+            rot.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.1))
+            {
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            });
+        }
         if (animate && AnimationsEnabled)
         {
             arc.StrokeDashArray = new DoubleCollection { 12.5, 12.5 };
             arc.StrokeDashOffset = 12.5;
-            Animate(arc, Shape.StrokeDashOffsetProperty, 0, 750, new CubicEase { EasingMode = EasingMode.EaseInOut }, 120, 12.5);
+            Animate(arc, Shape.StrokeDashOffsetProperty, 0, 650, new CubicEase { EasingMode = EasingMode.EaseInOut }, 60, 12.5);
             var st = new ScaleTransform(0, 0, 12, 12); // scale around the logo center
             dot.RenderTransform = st;
             var ease = new ElasticEase { Oscillations = 1, Springiness = 4, EasingMode = EasingMode.EaseOut };
-            Animate(st, ScaleTransform.ScaleXProperty, 1, 650, ease, 650, 0);
-            Animate(st, ScaleTransform.ScaleYProperty, 1, 650, ease, 650, 0);
+            Animate(st, ScaleTransform.ScaleXProperty, 1, 600, ease, 250, 0);
+            Animate(st, ScaleTransform.ScaleYProperty, 1, 600, ease, 250, 0);
         }
         return grid;
     }

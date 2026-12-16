@@ -12,7 +12,7 @@ public sealed class AboutPage : UserControl
         var root = new StackPanel();
         root.Children.Add(Ui.Text("À propos", "H1"));
 
-        var logo = Ui.Logo(64, background: true, animate: true);
+        var logo = Ui.Logo(64, animate: true);
         var head = new StackPanel { Orientation = Orientation.Horizontal };
         head.Children.Add(logo);
         var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0) };

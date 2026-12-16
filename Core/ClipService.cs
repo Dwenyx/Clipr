@@ -28,6 +28,8 @@ public sealed class ClipService : IDisposable
     /// <summary>(path, isFreeRecording)</summary>
     public event Action<string, bool>? ClipSaved;
     public event Action? RecordingChanged;
+    /// <summary>Raised after any settings change (from any page).</summary>
+    public event Action? SettingsChanged;
 
     public bool IsRecording => _buffer?.IsRecording == true;
     public TimeSpan RecordingElapsed => _buffer?.RecordingElapsed ?? TimeSpan.Zero;
@@ -207,6 +209,7 @@ public sealed class ClipService : IDisposable
         if (redetect || old.MonitorIndex != updated.MonitorIndex) Settings.Encoder = "";
         Settings.Save();
         if (old.Hotkey != updated.Hotkey || old.RecordHotkey != updated.RecordHotkey) RegisterHotkey();
+        SettingsChanged?.Invoke();
 
         if (Settings.Encoder == "")
         {

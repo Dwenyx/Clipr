@@ -19,7 +19,7 @@ Pour désinstaller : Paramètres Windows → Applications → Clipr → Désinst
 
 - **Accueil** : l'indicateur pulse quand la capture tourne, boutons « Sauver un clip », « Enregistrer » (chrono en direct, indicateur rouge) et « Pause », derniers clips.
 - **Mes clips** : galerie (les enregistrements libres ont une étiquette REC) avec aperçus et durée. Clic pour regarder, boutons au survol pour afficher dans le dossier ou mettre à la corbeille.
-- **Paramètres** : couleur d'accent (violet par défaut, 9 choix), fond (Noir, Graphite, Minuit), animations on/off, durée du clip, fluidité, qualité, écran, son du PC, deux raccourcis, dossier, sons (style Doux ou Mécanique, volume), notification à l'écran, lancement avec Windows. Tout s'applique tout de suite.
+- **Paramètres** : couleur d'accent (rouge par défaut, 9 choix), 6 fonds teintés (Noir, Graphite, Minuit, Prune, Forêt, Bordeaux) qui changent en direct, animations on/off, durée du clip, 30/60/120/144 im/s, qualité avec débit et taille estimée, écran, son du PC, deux raccourcis, emplacement des vidéos, sons (style Doux ou Mécanique, volume), notification à l'écran, lancement avec Windows. Tout s'applique tout de suite.
 - Fermer la fenêtre ne coupe pas Clipr : il continue près de l'horloge (clic sur l'icône pour rouvrir, clic droit pour le menu).
 - Quand un clip est sauvé en jeu, une petite carte apparaît en bas à droite avec un son (désactivables).
 

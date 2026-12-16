@@ -124,6 +124,7 @@ public static class ClipCard
         {
             if (e.Handled) return;
             Sounds.Play(Sfx.Click);
+            if (Window.GetWindow(card) is MainWindow mw) { mw.OpenPreview(item); return; }
             try { Process.Start(new ProcessStartInfo(item.Path) { UseShellExecute = true }); }
             catch (Exception ex) { Log.Write("Open clip: " + ex.Message); }
         };
@@ -196,24 +197,48 @@ public sealed class ClipsPage : UserControl
         Content = dock;
 
         Ui.Enter(titles, 0);
-        Loaded += (_, _) => Reload();
+        // rebuilding every tile on each visit made page changes stutter: only reload when something changed
+        Loaded += (_, _) => { if (_dirty) Reload(); };
         _svc.ClipSaved += OnSaved;
+        _svc.SettingsChanged += OnSettings;
+        ClipLibrary.Deleted += OnDeleted;
+        _folder = svc.Settings.OutputFolder;
     }
 
-    public void Detach() => _svc.ClipSaved -= OnSaved;
+    private bool _dirty = true;
+    private string _folder;
+    private readonly Dictionary<string, Border> _cards = new(StringComparer.OrdinalIgnoreCase);
 
-    private void OnSaved(string _, bool __) => Reload();
+    public void Detach()
+    {
+        _svc.ClipSaved -= OnSaved;
+        _svc.SettingsChanged -= OnSettings;
+        ClipLibrary.Deleted -= OnDeleted;
+    }
+
+    private void OnSaved(string _, bool __) { _dirty = true; if (IsLoaded) Reload(); }
+
+    private void OnSettings()
+    {
+        if (string.Equals(_folder, _svc.Settings.OutputFolder, StringComparison.OrdinalIgnoreCase)) return;
+        _folder = _svc.Settings.OutputFolder;
+        _dirty = true;
+        if (IsLoaded) Reload();
+    }
 
     private void Reload()
     {
+        _dirty = false;
         var clips = ClipLibrary.List(_svc.Settings.OutputFolder);
         _grid.Children.Clear();
+        _cards.Clear();
         UpdateCount(clips.Count);
         int i = 0;
         foreach (var c in clips)
         {
             var card = ClipCard.Build(c, small: false, onDelete: Delete);
             card.Margin = new Thickness(0, 0, 18, 22);
+            _cards[c.Path] = card;
             _grid.Children.Add(card);
             Ui.Enter(card, Math.Min(i++, 16) * 35, 18, 380);
             _ = ClipLibrary.LoadAsync(c, _svc.FfmpegPath);
@@ -230,11 +255,17 @@ public sealed class ClipsPage : UserControl
     private void Delete(ClipItem item, Border card)
     {
         try { ClipLibrary.Delete(item); }
-        catch (Exception ex) { Log.Write("Delete: " + ex.Message); return; }
-        // shrink and fade out, then let the others slide into place
+        catch (Exception ex) { Log.Write("Delete: " + ex.Message); }
+    }
+
+    /// <summary>A clip was deleted (here or from the preview): shrink its tile away.</summary>
+    private void OnDeleted(string path)
+    {
+        if (!_cards.Remove(path, out var card)) return;
         var st = new ScaleTransform(1, 1);
         card.RenderTransformOrigin = new Point(0.5, 0.5);
         card.RenderTransform = st;
+        card.IsHitTestVisible = false;
         Ui.Animate(st, ScaleTransform.ScaleXProperty, 0.8, 220);
         Ui.Animate(st, ScaleTransform.ScaleYProperty, 0.8, 220);
         Ui.Animate(card, OpacityProperty, 0, 220, done: () =>

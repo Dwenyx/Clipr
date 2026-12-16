@@ -25,7 +25,7 @@ public partial class MainWindow : Window
     {
         _svc = svc;
         InitializeComponent();
-        LogoHost.Content = Ui.Logo(30, background: true, animate: true);
+        LogoHost.Content = Ui.Logo(26, animate: true);
         _recTimer.Tick += (_, _) => UpdateChip();
         _nav = new[] { NavHome, NavClips, NavSettings, NavAbout };
         for (int i = 0; i < _nav.Length; i++)
@@ -63,6 +63,13 @@ public partial class MainWindow : Window
             Navigate(startPage, fromUser: false);
             ShowUpdateCard();
             UpdateChip();
+            // build the other pages while nothing happens, so the first visit is instant
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () =>
+            {
+                _clips ??= new ClipsPage(_svc);
+                _settings ??= new SettingsPage(_svc);
+                _about ??= new AboutPage(_svc);
+            });
         };
     }
 
@@ -78,6 +85,22 @@ public partial class MainWindow : Window
     }
 
     public void ShowPage(int index) => _nav[index].IsChecked = true;
+
+    private ClipPreview? _preview;
+
+    /// <summary>Plays a clip inside Clipr (instead of the Windows player).</summary>
+    public void OpenPreview(ClipItem item)
+    {
+        _preview?.Close();
+        var p = new ClipPreview(item);
+        _preview = p;
+        p.Closed += () =>
+        {
+            OverlayHost.Children.Remove(p);
+            if (_preview == p) _preview = null;
+        };
+        OverlayHost.Children.Add(p);
+    }
 
     private void Navigate(int index, bool fromUser)
     {
@@ -97,11 +120,14 @@ public partial class MainWindow : Window
             2 => _settings ??= new SettingsPage(_svc),
             _ => _about ??= new AboutPage(_svc),
         };
+        _preview?.Close();
         PageHost.Content = page;
         PageHost.Opacity = 0;
-        Ui.Animate(PageHost, OpacityProperty, 1, 280, Ui.Out, 0, 0);
-        Ui.Animate(PageMove, TranslateTransform.YProperty, 0, 420, new QuinticEase { EasingMode = EasingMode.EaseOut }, 0, 18);
+        Ui.Animate(PageHost, OpacityProperty, 1, 240, Ui.Out, 0, 0);
+        Ui.Animate(PageMove, TranslateTransform.YProperty, 0, 380, PageEase, 0, 14);
     }
+
+    private static readonly IEasingFunction PageEase = new QuinticEase { EasingMode = EasingMode.EaseOut };
 
     private void UpdateChip()
     {

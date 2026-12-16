@@ -104,7 +104,7 @@ public sealed class SetupWindow : Window
     private FrameworkElement WelcomePage()
     {
         var sp = new StackPanel { Margin = new Thickness(44, 46, 44, 30) };
-        sp.Children.Add(Ui.Logo(72, background: true, animate: true));
+        sp.Children.Add(Ui.Logo(72, animate: true));
         var h = Ui.Text(_update ? "Mettre Clipr à jour" : "Installer Clipr", "H1");
         h.Margin = new Thickness(0, 22, 0, 6);
         sp.Children.Add(h);

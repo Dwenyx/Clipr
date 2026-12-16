@@ -139,3 +139,80 @@ public sealed class VolumeSlider : Grid
         _label.Text = $"{Math.Round(_value)} %";
     }
 }
+
+/// <summary>Background themes as little window previews; the selection ring springs onto the chosen one.</summary>
+public sealed class ThemePicker : WrapPanel
+{
+    private readonly List<(Border ring, ScaleTransform scale, string name)> _items = new();
+    public event Action<string>? Picked;
+
+    public ThemePicker(IEnumerable<Theme.ThemeOption> options, string selected)
+    {
+        foreach (var o in options)
+        {
+            // mini window: background, sidebar, two cards and an accent dot
+            var bg = new SolidColorBrush(Theme.Parse(o.Bg));
+            var surface = new SolidColorBrush(Theme.Parse(o.Surface));
+            var surface2 = new SolidColorBrush(Theme.Parse(o.Surface3));
+            var preview = new Grid { Width = 92, Height = 58 };
+            preview.Children.Add(new Border { Background = bg, CornerRadius = new CornerRadius(9) });
+            preview.Children.Add(new Border { Background = surface, CornerRadius = new CornerRadius(9, 0, 0, 9), Width = 24, HorizontalAlignment = HorizontalAlignment.Left });
+            preview.Children.Add(new Border { Background = surface2, CornerRadius = new CornerRadius(4), Height = 14, Margin = new Thickness(32, 10, 10, 0), VerticalAlignment = VerticalAlignment.Top });
+            preview.Children.Add(new Border { Background = surface, CornerRadius = new CornerRadius(4), Height = 16, Margin = new Thickness(32, 0, 10, 10), VerticalAlignment = VerticalAlignment.Bottom });
+            preview.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = Ui.Brush("Accent"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8, 9, 0, 0) });
+
+            var ring = new Border
+            {
+                CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(2), BorderBrush = Ui.Brush("Accent"),
+                Margin = new Thickness(-4), Opacity = 0, IsHitTestVisible = false,
+            };
+            var frame = new Grid();
+            frame.Children.Add(new Border { CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(0x22, 255, 255, 255)), Child = preview });
+            frame.Children.Add(ring);
+
+            var scale = new ScaleTransform(1, 1);
+            var label = new TextBlock { Text = o.Name, FontSize = 12.5, Foreground = Ui.Brush("SubText"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
+            var cell = new StackPanel
+            {
+                Margin = new Thickness(4, 4, 14, 4), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = o.Hint,
+                RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = scale,
+            };
+            cell.Children.Add(frame);
+            cell.Children.Add(label);
+            cell.MouseEnter += (_, _) => { Ui.Animate(scale, ScaleTransform.ScaleXProperty, 1.05, 180); Ui.Animate(scale, ScaleTransform.ScaleYProperty, 1.05, 180); };
+            cell.MouseLeave += (_, _) => { Ui.Animate(scale, ScaleTransform.ScaleXProperty, 1, 220); Ui.Animate(scale, ScaleTransform.ScaleYProperty, 1, 220); };
+            string name = o.Name;
+            cell.MouseLeftButtonUp += (_, _) =>
+            {
+                Sounds.Play(Sfx.Click);
+                if (Select(name)) Picked?.Invoke(name);
+            };
+            _items.Add((ring, scale, name));
+            Children.Add(cell);
+        }
+        Select(selected, animate: false);
+    }
+
+    private string? _current;
+
+    private bool Select(string name, bool animate = true)
+    {
+        if (_current == name) return false;
+        _current = name;
+        foreach (var (ring, _, n) in _items)
+        {
+            bool on = n == name;
+            Ui.Animate(ring, OpacityProperty, on ? 1 : 0, animate ? 220 : 1);
+            if (on && animate)
+            {
+                var st = new ScaleTransform(1, 1);
+                ring.RenderTransformOrigin = new Point(0.5, 0.5);
+                ring.RenderTransform = st;
+                var ease = new ElasticEase { Oscillations = 1, Springiness = 5, EasingMode = EasingMode.EaseOut };
+                Ui.Animate(st, ScaleTransform.ScaleXProperty, 1, 480, ease, 0, 1.12);
+                Ui.Animate(st, ScaleTransform.ScaleYProperty, 1, 480, ease, 0, 1.12);
+            }
+        }
+        return true;
+    }
+}

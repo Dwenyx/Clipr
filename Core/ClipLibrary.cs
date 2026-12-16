@@ -100,10 +100,14 @@ public static class ClipLibrary
             item.Duration = s >= 60 ? $"{(int)s / 60}:{(int)s % 60:00}" : $"0:{(int)Math.Round(s):00}";
     }
 
+    /// <summary>Raised (UI thread) after a clip went to the recycle bin, with its path.</summary>
+    public static event Action<string>? Deleted;
+
     public static void Delete(ClipItem item)
     {
         Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(item.Path,
             Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
             Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+        Deleted?.Invoke(item.Path);
     }
 }
