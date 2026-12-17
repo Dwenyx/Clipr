@@ -44,6 +44,8 @@ public sealed class ClipService : IDisposable
         _ui = ui;
         ReplayBuffer.ResetCarry(); // pieces from a previous session are too old to be useful
         Sounds.Configure(Settings);
+        ClipLibrary.ClipsRoot = Settings.OutputFolder;
+        ClipLibrary.MigrateShots(Settings.OutputFolder);
         _hotkey.Pressed += id => { if (id == SaveId) SaveClip(); else if (id == RecordId) ToggleRecording(); else if (id == ShotId) TakeScreenshot(); };
         RegisterHotkey();
     }
@@ -173,7 +175,7 @@ public sealed class ClipService : IDisposable
         IsTakingShot = true;
         var ffmpeg = _ffmpeg;
         int monitor = Settings.MonitorIndex;
-        string folder = Settings.OutputFolder;
+        string folder = ClipLibrary.ShotsDir(Settings.OutputFolder);
         Task.Run(() =>
         {
             Directory.CreateDirectory(folder);
@@ -247,6 +249,7 @@ public sealed class ClipService : IDisposable
         var old = Settings;
         Settings = updated;
         Sounds.Configure(updated);
+        ClipLibrary.ClipsRoot = updated.OutputFolder;
         if (redetect || old.MonitorIndex != updated.MonitorIndex) Settings.Encoder = "";
         if (updated.FormatDiffers(old)) ReplayBuffer.ResetCarry();
         Settings.Save();

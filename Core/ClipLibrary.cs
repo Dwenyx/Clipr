@@ -89,11 +89,30 @@ public static class ClipLibrary
         new DirectoryInfo(root).GetDirectories()
             .Where(d => !d.Attributes.HasFlag(FileAttributes.Hidden) && !d.Name.StartsWith('.'));
 
-    /// <summary>The user's folders (collections) inside the clips folder, sorted by name.</summary>
+    /// <summary>Screenshots live in their own folder inside the clips folder, with their own sub-folders.</summary>
+    public const string ShotsFolderName = "Captures";
+    public static string ShotsDir(string root) => System.IO.Path.Combine(root, ShotsFolderName);
+
+    /// <summary>Screenshots taken before 0.8.1 were saved next to the clips: move them to the Captures folder.</summary>
+    public static void MigrateShots(string root)
+    {
+        try
+        {
+            if (!Directory.Exists(root)) return;
+            var old = Directory.GetFiles(root, "Capture *.png");
+            if (old.Length == 0) return;
+            string dir = ShotsDir(root);
+            Directory.CreateDirectory(dir);
+            foreach (var f in old) MoveFile(f, Unique(dir, System.IO.Path.GetFileNameWithoutExtension(f), ".png"));
+        }
+        catch (Exception ex) { Log.Write("Migrate shots: " + ex.Message); }
+    }
+
+    /// <summary>The user's folders inside a folder, sorted by name (the Captures folder is not a clip folder).</summary>
     public static List<string> Folders(string root)
     {
         if (!Directory.Exists(root)) return new List<string>();
-        try { return FolderInfos(root).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).Select(d => d.FullName).ToList(); }
+        try { return FolderInfos(root).Where(d => !(d.Name.Equals(ShotsFolderName, StringComparison.OrdinalIgnoreCase) && IsClipsRoot(root))).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).Select(d => d.FullName).ToList(); }
         catch { return new List<string>(); }
     }
 
@@ -102,11 +121,16 @@ public static class ClipLibrary
     {
         try
         {
-            var vids = List(folder).Where(c => !c.IsImage).ToList();
+            var vids = List(folder);
             return (vids, Folders(folder).Count);
         }
         catch { return (new List<ClipItem>(), 0); }
     }
+
+    /// <summary>Set by the app: the main clips folder (so its Captures sub-folder can be told apart).</summary>
+    public static string? ClipsRoot { get; set; }
+    private static bool IsClipsRoot(string dir) =>
+        ClipsRoot != null && string.Equals(System.IO.Path.GetFullPath(dir).TrimEnd('\\', '/'), System.IO.Path.GetFullPath(ClipsRoot).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>True when "inner" is "outer" itself or somewhere inside it.</summary>
     public static bool IsInside(string inner, string outer)
