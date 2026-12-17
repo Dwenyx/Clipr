@@ -25,7 +25,7 @@ public sealed class ClipsPage : UserControl
 
     private readonly ClipService _svc;
     private readonly bool _shots;
-    private readonly WrapPanel _grid = new();
+    private readonly WrapPanel _grid = new() { Margin = new Thickness(0, 10, 0, 0) };
     private readonly TranslateTransform _gridMove = new();
     private readonly TextBlock _title = Ui.Text("Mes clips", "H1");
     private readonly TextBlock _count = Ui.Text("", "Sub", 14);
@@ -480,50 +480,22 @@ public sealed class ClipsPage : UserControl
         return card;
     }
 
-    /// <summary>Favorites: not a folder but a pinned gold tile, so it never looks like one.</summary>
+    /// <summary>Favorites: not a folder but a plain tile with a gold star, so it never looks like one.</summary>
     private Border FavoritesTile(List<ClipItem> clips)
     {
         var gold = ClipPreview.Gold.Color;
-        var face = new Grid { Width = TileW, Height = TileH, ClipToBounds = true };
+        var face = new Grid { Width = TileW, Height = TileH };
         face.Children.Add(new Border
         {
-            CornerRadius = new CornerRadius(12),
-            Background = new LinearGradientBrush(Color.FromRgb(0x2A, 0x22, 0x10), Color.FromRgb(0x14, 0x11, 0x0A), 90),
-            BorderBrush = new LinearGradientBrush(Color.FromArgb(200, gold.R, gold.G, gold.B), Color.FromArgb(40, gold.R, gold.G, gold.B), 90),
-            BorderThickness = new Thickness(1.5),
-        });
-        face.Children.Add(new System.Windows.Shapes.Ellipse
-        {
-            Width = 170, Height = 170,
-            Fill = new RadialGradientBrush(Color.FromArgb(90, gold.R, gold.G, gold.B), Color.FromArgb(0, gold.R, gold.G, gold.B)),
+            CornerRadius = new CornerRadius(12), Background = Ui.Brush("Surface2"),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(110, gold.R, gold.G, gold.B)), BorderThickness = new Thickness(1.5),
         });
         var star = new Path
         {
-            Data = Geometry.Parse(ClipPreview.StarIcon), Fill = new LinearGradientBrush(Color.FromRgb(0xFF, 0xE0, 0x7A), gold, 90),
-            Stretch = Stretch.Uniform, Width = 46, Height = 46, RenderTransformOrigin = new Point(0.5, 0.5),
-            Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 0, Opacity = 0.8, Color = gold },
+            Data = Geometry.Parse(ClipPreview.StarIcon), Fill = ClipPreview.Gold, Stretch = Stretch.Uniform, Width = 40, Height = 40,
+            RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(1, 1),
         };
-        var spin = new RotateTransform();
-        var pulse = new ScaleTransform(1, 1);
-        var stg = new TransformGroup();
-        stg.Children.Add(pulse);
-        stg.Children.Add(spin);
-        star.RenderTransform = stg;
         face.Children.Add(star);
-        // two tiny sparkles that twinkle on hover
-        var sparkles = new List<Path>();
-        foreach (var (x, y, sz) in new[] { (-62.0, -30.0, 12.0), (58.0, 26.0, 9.0) })
-        {
-            var sp = new Path { Data = Geometry.Parse("M12,2 L13.5,10.5 L22,12 L13.5,13.5 L12,22 L10.5,13.5 L2,12 L10.5,10.5 Z"), Fill = new SolidColorBrush(gold), Stretch = Stretch.Uniform, Width = sz, Height = sz, Opacity = 0, RenderTransform = new TranslateTransform(x, y) };
-            sparkles.Add(sp);
-            face.Children.Add(sp);
-        }
-        face.Children.Add(new Border
-        {
-            Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(10),
-            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
-            Child = new TextBlock { Text = clips.Count.ToString(), Foreground = ClipPreview.Gold, FontSize = 12, FontWeight = FontWeights.Bold },
-        });
         var lift = new TranslateTransform();
         face.RenderTransform = lift;
 
@@ -533,34 +505,25 @@ public sealed class ClipsPage : UserControl
         info.Children.Add(sub);
         var title = Ui.Text("Favoris", "Body", 13.5);
         title.FontWeight = FontWeights.SemiBold;
-        title.Foreground = ClipPreview.Gold;
         info.Children.Add(title);
 
         var stack = new StackPanel();
         stack.Children.Add(face);
         stack.Children.Add(info);
         var card = new Border { Child = stack, Width = TileW, Margin = new Thickness(0, 0, 18, 22), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Tes favoris : glisse un clip ici pour l'ajouter" };
+        var st = (ScaleTransform)star.RenderTransform;
         card.MouseEnter += (_, _) =>
         {
             if (_drag != null) return;
             Ui.Animate(lift, TranslateTransform.YProperty, -3, 250);
-            Ui.Animate(spin, RotateTransform.AngleProperty, 72, 700, new BackEase { Amplitude = 0.4, EasingMode = EasingMode.EaseOut }, 0, 0);
-            Ui.Animate(pulse, ScaleTransform.ScaleXProperty, 1.15, 300, Ui.Back);
-            Ui.Animate(pulse, ScaleTransform.ScaleYProperty, 1.15, 300, Ui.Back);
-            int i = 0;
-            foreach (var sp in sparkles)
-            {
-                var a = new DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(120 * i++) };
-                a.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(180))));
-                a.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(600))));
-                if (Ui.AnimationsEnabled) sp.BeginAnimation(OpacityProperty, a);
-            }
+            Ui.Animate(st, ScaleTransform.ScaleXProperty, 1.12, 260, Ui.Back);
+            Ui.Animate(st, ScaleTransform.ScaleYProperty, 1.12, 260, Ui.Back);
         };
         card.MouseLeave += (_, _) =>
         {
             Ui.Animate(lift, TranslateTransform.YProperty, 0, 250);
-            Ui.Animate(pulse, ScaleTransform.ScaleXProperty, 1, 260);
-            Ui.Animate(pulse, ScaleTransform.ScaleYProperty, 1, 260);
+            Ui.Animate(st, ScaleTransform.ScaleXProperty, 1, 240);
+            Ui.Animate(st, ScaleTransform.ScaleYProperty, 1, 240);
         };
         card.MouseLeftButtonUp += (_, e) =>
         {
@@ -568,11 +531,7 @@ public sealed class ClipsPage : UserControl
             e.Handled = true;
             ShowView("★", forward: true);
         };
-        _gulp["★"] = () =>
-        {
-            Ui.Animate(spin, RotateTransform.AngleProperty, 144, 700, Ui.Back, 0, 0);
-            Ui.Pop(star, 1.4);
-        };
+        _gulp["★"] = () => Ui.Pop(star, 1.3);
         return card;
     }
 
