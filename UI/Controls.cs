@@ -64,14 +64,16 @@ public sealed class VolumeSlider : Grid
     private readonly TranslateTransform _knobMove = new();
     private readonly ScaleTransform _knobScale = new(1, 1);
     private readonly TextBlock _label;
-    private double _value; // 0..100
+    private double _value; // 0..max
+    private readonly double _max;
     private bool _dragging;
 
     public event Action<int>? Changed;   // while dragging
     public event Action<int>? Committed; // on release
 
-    public VolumeSlider(int value)
+    public VolumeSlider(int value, int max = 100)
     {
+        _max = max;
         Width = 220;
         Height = 28;
         Cursor = Cursors.Hand;
@@ -102,7 +104,7 @@ public sealed class VolumeSlider : Grid
         SetColumn(_label, 1);
         Children.Add(_label);
 
-        _value = Math.Clamp(value, 0, 100);
+        _value = Math.Clamp(value, 0, _max);
         area.SizeChanged += (_, _) => Layout(area);
         area.MouseLeftButtonDown += (_, e) => { _dragging = true; area.CaptureMouse(); Grow(true); Move(area, e.GetPosition(area).X); };
         area.MouseMove += (_, e) => { if (_dragging) Move(area, e.GetPosition(area).X); };
@@ -125,7 +127,8 @@ public sealed class VolumeSlider : Grid
     private void Move(Grid area, double x)
     {
         double usable = Math.Max(1, area.ActualWidth - 16);
-        _value = Math.Clamp((x - 8) / usable * 100, 0, 100);
+        _value = Math.Clamp((x - 8) / usable * _max, 0, _max);
+        if (_max > 100 && Math.Abs(_value - 100) < _max * 0.03) _value = 100; // sticks to 100 %
         Layout(area);
         Changed?.Invoke((int)Math.Round(_value));
     }
@@ -133,7 +136,7 @@ public sealed class VolumeSlider : Grid
     private void Layout(Grid area)
     {
         double usable = Math.Max(0, area.ActualWidth - 16);
-        double px = usable * _value / 100;
+        double px = usable * _value / _max;
         _knobMove.X = px;
         _fill.Width = Math.Max(0, px);
         _label.Text = $"{Math.Round(_value)} %";

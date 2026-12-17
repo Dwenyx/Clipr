@@ -118,9 +118,9 @@ public sealed class ReplayBuffer : IDisposable
         foreach (var f in Directory.GetFiles(_bufferDir)) { try { File.Delete(f); } catch { } }
 
         _audio = null;
-        if (_s.RecordSystemAudio)
+        if (_s.HasAudio)
         {
-            try { _audio = new AudioLoopback(); }
+            try { _audio = new AudioLoopback(_s.OutputDevice, _s.RecordSystemAudio, _s.RecordMic ? _s.MicDevice : null); }
             catch (Exception ex) { Log.Write("Audio unavailable, video only: " + ex.Message); }
         }
 

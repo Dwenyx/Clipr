@@ -17,6 +17,8 @@ public sealed class SettingsPage : UserControl
     private const string IcClock = "M12,3 A9,9 0 1 1 11.99,3 Z M12,7 L12,12 L15.5,14";
     private const string IcFilm = "M4,5 L20,5 L20,19 L4,19 Z M8,5 L8,19 M16,5 L16,19 M4,9.5 L8,9.5 M4,14.5 L8,14.5 M16,9.5 L20,9.5 M16,14.5 L20,14.5";
     private const string IcSparkle = "M12,3 L13.8,10.2 L21,12 L13.8,13.8 L12,21 L10.2,13.8 L3,12 L10.2,10.2 Z";
+    private const string IcMic = "M12,3 A3,3 0 0 1 15,6 L15,12 A3,3 0 0 1 9,12 L9,6 A3,3 0 0 1 12,3 Z M5.5,11 A6.5,6.5 0 0 0 18.5,11 M12,17.5 L12,21 M8.5,21 L15.5,21";
+    private AudioSource _pc = null!, _mic = null!;
     private const string IcSpeaker = "M4,9.5 L8,9.5 L12.5,6 L12.5,18 L8,14.5 L4,14.5 Z M16,9 A4,4 0 0 1 16,15 M18.5,6.5 A7.5,7.5 0 0 1 18.5,17.5";
     private const string IcKeyboard = "M3,7 L21,7 L21,17 L3,17 Z M7,10.5 L7.1,10.5 M10.5,10.5 L10.6,10.5 M14,10.5 L14.1,10.5 M17.5,10.5 L17.6,10.5 M8,14 L16,14";
     private const string IcRecord = "M12,3 A9,9 0 1 1 11.99,3 Z M12,8.5 A3.5,3.5 0 1 1 11.99,8.5 Z";
@@ -60,9 +62,22 @@ public sealed class SettingsPage : UserControl
         Row(cap, IcFilm, "Images par seconde", "120 / 144 : ultra fluide, pour les écrans rapides.", fps);
         var q = new Segmented(new[] { "Faible", "Moyenne", "Haute" }, (int)_s.Quality);
         q.SelectionChanged += i => Change(s => s.Quality = (Quality)i);
-        Row(cap, IcSparkle, "Qualité", null, q, extra: _qualityInfo);
-        Row(cap, IcSpeaker, "Son du PC", "Le jeu, Discord, la musique…", Switch(_s.RecordSystemAudio, v => Change(s => s.RecordSystemAudio = v)), last: true);
+        Row(cap, IcSparkle, "Qualité", null, q, extra: _qualityInfo, last: true);
         UpdateQualityInfo();
+
+        // --- Audio: PC sound and microphone, each with its device, volume and a live level bar ---
+        var audio = Section(root, "AUDIO");
+        _pc = new AudioSource(this, NAudio.CoreAudioApi.DataFlow.Render, () => _s.OutputDevice, id => Change(s => s.OutputDevice = id),
+            () => _s.SystemVolume, v => AudioLoopback.SystemGain = v / 100f, v => Change(s => s.SystemVolume = v), () => _s.RecordSystemAudio);
+        Row(audio, IcSpeaker, "Son du PC", "Le jeu, Discord, la musique…", Switch(_s.RecordSystemAudio, v => { Change(s => s.RecordSystemAudio = v); _pc.SetOn(v); }));
+        audio.Children.Add(_pc);
+        Separator(audio);
+        _mic = new AudioSource(this, NAudio.CoreAudioApi.DataFlow.Capture, () => _s.MicDevice, id => Change(s => s.MicDevice = id),
+            () => _s.MicVolume, v => AudioLoopback.MicGain = v / 100f, v => Change(s => s.MicVolume = v), () => _s.RecordMic);
+        Row(audio, IcMic, "Micro", "Ta voix dans les clips. Parle pour voir la barre bouger.", Switch(_s.RecordMic, v => { Change(s => s.RecordMic = v); _mic.SetOn(v); }));
+        audio.Children.Add(_mic);
+        IsVisibleChanged += (_, _) => { _pc.SetVisible(IsVisible); _mic.SetVisible(IsVisible); };
+        Unloaded += (_, _) => { _pc.SetVisible(false); _mic.SetVisible(false); };
 
         // --- Where videos go ---
         var where = Section(root, "EMPLACEMENT DES VIDÉOS");
@@ -328,6 +343,179 @@ public sealed class SettingsPage : UserControl
         grid.Children.Add(control);
         rows.Children.Add(grid);
         if (!last) Separator(rows);
+    }
+
+    /// <summary>Device picker + volume + live level bar under an audio switch. Shown only when the switch is on.</summary>
+    private sealed class AudioSource : StackPanel
+    {
+        private readonly NAudio.CoreAudioApi.DataFlow _flow;
+        private readonly Func<string> _device;
+        private readonly Action<string> _setDevice;
+        private readonly Func<int> _volume;
+        private readonly Func<bool> _on;
+        private readonly TextBlock _deviceText = new() { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        private readonly Border _deviceButton;
+        private readonly Border _fill = new() { CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+        private readonly Border _peakTick = new() { Width = 2, CornerRadius = new CornerRadius(1), HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.White, Opacity = 0 };
+        private readonly Grid _track = new() { Height = 8, VerticalAlignment = VerticalAlignment.Center };
+        private readonly System.Windows.Threading.DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+        private AudioMeter? _meter;
+        private bool _visible;
+        private double _level, _peak;
+        private DateTime _peakAt;
+        private int _liveVolume;
+
+        public AudioSource(SettingsPage page, NAudio.CoreAudioApi.DataFlow flow, Func<string> device, Action<string> setDevice,
+            Func<int> volume, Action<int> liveVolume, Action<int> commitVolume, Func<bool> on)
+        {
+            _flow = flow; _device = device; _setDevice = setDevice; _volume = volume; _on = on;
+            _liveVolume = volume();
+            Margin = new Thickness(46, 0, 0, 14);
+
+            // device picker
+            var row = new DockPanel();
+            row.Children.Add(_deviceText);
+            var chevron = Ui.Icon("M7,10 L12,15 L17,10", 11, Ui.Brush("SubText"), 2);
+            chevron.Margin = new Thickness(8, 1, 0, 0);
+            DockPanel.SetDock(chevron, Dock.Right);
+            row.Children.Insert(0, chevron);
+            _deviceButton = new Border
+            {
+                Background = Ui.Brush("Surface2"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 8, 12, 8),
+                Cursor = Cursors.Hand, Child = row, Margin = new Thickness(0, 0, 0, 10),
+            };
+            _deviceButton.MouseEnter += (_, _) => _deviceButton.Background = Ui.Brush("Surface3");
+            _deviceButton.MouseLeave += (_, _) => _deviceButton.Background = Ui.Brush("Surface2");
+            _deviceButton.MouseLeftButtonUp += (_, e) => { e.Handled = true; OpenList(); };
+            Children.Add(_deviceButton);
+
+            // level bar + volume
+            _track.Children.Add(new Border { CornerRadius = new CornerRadius(4), Background = Ui.Brush("Surface3") });
+            _fill.Background = new LinearGradientBrush(new GradientStopCollection
+            {
+                new GradientStop(Theme.Parse("#34D399"), 0), new GradientStop(Theme.Parse("#34D399"), 0.6),
+                new GradientStop(Theme.Parse("#FBBF24"), 0.82), new GradientStop(Theme.Parse("#EF4444"), 1),
+            }, new Point(0, 0), new Point(1, 0)) { MappingMode = BrushMappingMode.Absolute };
+            _track.Children.Add(_fill);
+            _track.Children.Add(_peakTick);
+            _track.SizeChanged += (_, e) => ((LinearGradientBrush)_fill.Background).EndPoint = new Point(e.NewSize.Width, 0);
+            var vol = new VolumeSlider(volume(), 200);
+            vol.Changed += v => { _liveVolume = v; liveVolume(v); };
+            vol.Committed += v => { _liveVolume = v; commitVolume(v); };
+            var meterRow = new Grid();
+            meterRow.ColumnDefinitions.Add(new ColumnDefinition());
+            meterRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            meterRow.Children.Add(_track);
+            Grid.SetColumn(vol, 1);
+            vol.Margin = new Thickness(14, 0, 0, 0);
+            meterRow.Children.Add(vol);
+            Children.Add(meterRow);
+
+            _timer.Tick += (_, _) => Tick();
+            UpdateName();
+            if (!on()) { Visibility = Visibility.Collapsed; Opacity = 0; }
+        }
+
+        private void UpdateName()
+        {
+            string id = _device();
+            var match = AudioDevices.List(_flow).FirstOrDefault(d => d.Id == id);
+            _deviceText.Text = match != null ? match.Name : "Par défaut (" + AudioDevices.DefaultName(_flow) + ")";
+            _deviceText.Foreground = Ui.Brush("Text");
+        }
+
+        private void OpenList()
+        {
+            var popup = new System.Windows.Controls.Primitives.Popup
+            {
+                PlacementTarget = _deviceButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, VerticalOffset = 4,
+                StaysOpen = false, AllowsTransparency = true, PopupAnimation = System.Windows.Controls.Primitives.PopupAnimation.Fade,
+            };
+            var list = new StackPanel { MinWidth = _deviceButton.ActualWidth };
+            var options = new List<AudioDevices.Device> { new("", "Par défaut (" + AudioDevices.DefaultName(_flow) + ")") };
+            options.AddRange(AudioDevices.List(_flow));
+            foreach (var d in options)
+            {
+                var dev = d;
+                bool on = d.Id == _device();
+                var t = Ui.Text(d.Name, "Body", 13);
+                t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+                t.TextTrimming = TextTrimming.CharacterEllipsis;
+                t.TextWrapping = TextWrapping.NoWrap;
+                var item = new Border { Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Child = t,
+                    Background = on ? Ui.Brush("Surface3") : Brushes.Transparent };
+                item.MouseEnter += (_, _) => { if (!on) item.Background = Ui.Brush("Surface2"); };
+                item.MouseLeave += (_, _) => { if (!on) item.Background = Brushes.Transparent; };
+                item.MouseLeftButtonUp += (_, e) =>
+                {
+                    e.Handled = true;
+                    popup.IsOpen = false;
+                    _setDevice(dev.Id);
+                    UpdateName();
+                    Ui.Pop(_deviceButton, 1.03);
+                    Restart();
+                };
+                list.Children.Add(item);
+            }
+            popup.Child = new Border
+            {
+                Background = Ui.Brush("Surface"), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(4), Child = list, Margin = new Thickness(0, 0, 14, 14), MaxWidth = 460,
+                Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Opacity = 0.5, Color = Colors.Black },
+            };
+            popup.IsOpen = true;
+        }
+
+        public void SetOn(bool on)
+        {
+            if (on)
+            {
+                Visibility = Visibility.Visible;
+                Ui.Animate(this, OpacityProperty, 1, 220);
+                UpdateName();
+            }
+            else Ui.Animate(this, OpacityProperty, 0, 160, done: () => { if (!_on()) Visibility = Visibility.Collapsed; });
+            Restart();
+        }
+
+        public void SetVisible(bool visible)
+        {
+            _visible = visible;
+            Restart();
+        }
+
+        /// <summary>The meter only listens while the page is shown and the source is on.</summary>
+        private void Restart()
+        {
+            _meter?.Dispose();
+            _meter = null;
+            _timer.Stop();
+            _level = 0; _fill.Width = 0; _peakTick.Opacity = 0;
+            if (!_visible || !_on()) return;
+            string id = _device();
+            var flow = _flow;
+            Task.Run(() => new AudioMeter(id, flow)).ContinueWith(t => Dispatcher.BeginInvoke(() =>
+            {
+                if (!_visible || !_on() || _device() != id) { t.Result.Dispose(); return; }
+                _meter?.Dispose();
+                _meter = t.Result;
+                _timer.Start();
+            }));
+        }
+
+        private void Tick()
+        {
+            if (_meter == null) return;
+            float p = _meter.TakePeak() * _liveVolume / 100f;
+            // dB scale (-50..0 dB) feels like what you hear; falls back smoothly
+            double target = p <= 0.0001 ? 0 : Math.Clamp((20 * Math.Log10(p) + 50) / 50, 0, 1);
+            _level = target > _level ? target : _level * 0.86;
+            double w = Math.Max(0, _track.ActualWidth);
+            _fill.Width = w * _level;
+            if (_level >= _peak || (DateTime.Now - _peakAt).TotalMilliseconds > 900) { _peak = _level; _peakAt = DateTime.Now; }
+            _peakTick.Margin = new Thickness(Math.Max(0, w * _peak - 2), 0, 0, 0);
+            _peakTick.Opacity = _peak > 0.02 ? 0.85 : 0;
+        }
     }
 
     /// <summary>Click, then press a key combination.</summary>

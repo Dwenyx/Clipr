@@ -13,6 +13,13 @@ public sealed class Settings
     public Quality Quality { get; set; } = Quality.Moyenne;
     public int MonitorIndex { get; set; } = 0;
     public bool RecordSystemAudio { get; set; } = true;
+    /// <summary>Audio output whose sound is recorded ("" = Windows default).</summary>
+    public string OutputDevice { get; set; } = "";
+    public int SystemVolume { get; set; } = 100;
+    public bool RecordMic { get; set; }
+    /// <summary>Microphone ("" = Windows default).</summary>
+    public string MicDevice { get; set; } = "";
+    public int MicVolume { get; set; } = 100;
     public Keys Hotkey { get; set; } = Keys.Alt | Keys.F10;
     public string OutputFolder { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Clipr");
@@ -70,11 +77,14 @@ public sealed class Settings
     /// <summary>True when a change requires restarting the capture process.</summary>
     public bool CaptureDiffers(Settings o) =>
         ReplayBuffer.CapacitySeconds(ClipSeconds) != ReplayBuffer.CapacitySeconds(o.ClipSeconds) || Fps != o.Fps || Quality != o.Quality ||
-        MonitorIndex != o.MonitorIndex || RecordSystemAudio != o.RecordSystemAudio || Encoder != o.Encoder;
+        MonitorIndex != o.MonitorIndex || RecordSystemAudio != o.RecordSystemAudio || Encoder != o.Encoder ||
+        RecordMic != o.RecordMic || MicDevice != o.MicDevice || OutputDevice != o.OutputDevice;
+
+    public bool HasAudio => RecordSystemAudio || RecordMic;
 
     /// <summary>True when old and new pieces can't be joined into one video (size, frame rate, streams…).</summary>
     public bool FormatDiffers(Settings o) =>
-        Fps != o.Fps || Quality != o.Quality || MonitorIndex != o.MonitorIndex || RecordSystemAudio != o.RecordSystemAudio || Encoder != o.Encoder;
+        Fps != o.Fps || Quality != o.Quality || MonitorIndex != o.MonitorIndex || HasAudio != o.HasAudio || OutputDevice != o.OutputDevice || Encoder != o.Encoder;
 
     // ---- Start with Windows (per-user, no admin rights) ----
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

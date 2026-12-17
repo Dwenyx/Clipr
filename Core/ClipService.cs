@@ -45,6 +45,7 @@ public sealed class ClipService : IDisposable
         ReplayBuffer.ResetCarry(); // pieces from a previous session are too old to be useful
         Sounds.Configure(Settings);
         ClipLibrary.ClipsRoot = Settings.OutputFolder;
+        SetGains(Settings);
         ClipLibrary.MigrateShots(Settings.OutputFolder);
         _hotkey.Pressed += id => { if (id == SaveId) SaveClip(); else if (id == RecordId) ToggleRecording(); else if (id == ShotId) TakeScreenshot(); };
         RegisterHotkey();
@@ -119,6 +120,12 @@ public sealed class ClipService : IDisposable
             SetState(CaptureState.Error, "La capture n'a pas pu démarrer.");
             RaiseError("La capture n'a pas pu démarrer : " + ex.Message);
         }
+    }
+
+    private static void SetGains(Settings s)
+    {
+        AudioLoopback.SystemGain = s.SystemVolume / 100f;
+        AudioLoopback.MicGain = s.MicVolume / 100f;
     }
 
     private bool _retrying;
@@ -289,6 +296,7 @@ public sealed class ClipService : IDisposable
         Settings = updated;
         Sounds.Configure(updated);
         ClipLibrary.ClipsRoot = updated.OutputFolder;
+        SetGains(updated);
         if (redetect || old.MonitorIndex != updated.MonitorIndex) Settings.Encoder = "";
         if (updated.FormatDiffers(old)) ReplayBuffer.ResetCarry();
         Settings.Save();
