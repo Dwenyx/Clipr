@@ -73,8 +73,13 @@ public static class ClipLibrary
     public static List<ClipItem> ListAll(string root)
     {
         if (!Directory.Exists(root)) return new List<ClipItem>();
-        var files = Media(new DirectoryInfo(root)).ToList();
-        foreach (var d in FolderInfos(root)) { try { files.AddRange(Media(d)); } catch { } }
+        var files = new List<FileInfo>();
+        void Walk(DirectoryInfo d, int depth)
+        {
+            try { files.AddRange(Media(d)); } catch { }
+            if (depth < 8) foreach (var sub in FolderInfos(d.FullName)) Walk(sub, depth + 1);
+        }
+        Walk(new DirectoryInfo(root), 0);
         return files.OrderByDescending(f => f.LastWriteTime).Select(f => new ClipItem(f)).ToList();
     }
 
@@ -90,6 +95,57 @@ public static class ClipLibrary
         if (!Directory.Exists(root)) return new List<string>();
         try { return FolderInfos(root).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).Select(d => d.FullName).ToList(); }
         catch { return new List<string>(); }
+    }
+
+    /// <summary>Videos directly inside a folder (newest first) and its sub-folders: what a folder tile shows.</summary>
+    public static (List<ClipItem> videos, int folders) Peek(string folder)
+    {
+        try
+        {
+            var vids = List(folder).Where(c => !c.IsImage).ToList();
+            return (vids, Folders(folder).Count);
+        }
+        catch { return (new List<ClipItem>(), 0); }
+    }
+
+    /// <summary>True when "inner" is "outer" itself or somewhere inside it.</summary>
+    public static bool IsInside(string inner, string outer)
+    {
+        string a = System.IO.Path.GetFullPath(inner).TrimEnd('\\', '/') + System.IO.Path.DirectorySeparatorChar;
+        string b = System.IO.Path.GetFullPath(outer).TrimEnd('\\', '/') + System.IO.Path.DirectorySeparatorChar;
+        return a.StartsWith(b, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Favorites follow a folder that moved or was renamed.</summary>
+    private static void RemapFavs(string from, string to)
+    {
+        string prefix = from.TrimEnd('\\', '/') + System.IO.Path.DirectorySeparatorChar;
+        var moved = Favs.Where(f => f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
+        foreach (var f in moved) { Favs.Remove(f); Favs.Add(System.IO.Path.Combine(to, f[prefix.Length..])); }
+        if (moved.Count > 0) SaveFavs();
+    }
+
+    /// <summary>Puts a folder inside another one (or back into a parent). Returns the new path, or null.</summary>
+    public static string? MoveFolder(string folder, string into)
+    {
+        if (IsInside(into, folder)) return null; // can't go inside itself
+        if (string.Equals(System.IO.Path.GetDirectoryName(folder.TrimEnd('\\', '/')), into.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) return null;
+        Directory.CreateDirectory(into);
+        string to = Unique(into, System.IO.Path.GetFileName(folder.TrimEnd('\\', '/')), "");
+        Directory.Move(folder, to);
+        RemapFavs(folder, to);
+        Changed?.Invoke();
+        return to;
+    }
+
+    /// <summary>Makes a new folder in "dir" holding two clips (drop a clip on another one).</summary>
+    public static string GroupInNewFolder(string dir, ClipItem a, ClipItem b)
+    {
+        string folder = Unique(dir, "Nouveau dossier", "");
+        Directory.CreateDirectory(folder);
+        foreach (var c in new[] { a, b }) MoveFile(c.Path, Unique(folder, c.FileTitle, c.Ext));
+        Changed?.Invoke();
+        return folder;
     }
 
     public static int CountIn(string folder)
@@ -216,20 +272,24 @@ public static class ClipLibrary
         string clean = CleanName(newName);
         if (clean.Length == 0 || clean == System.IO.Path.GetFileName(folder)) return null;
         string to = Unique(System.IO.Path.GetDirectoryName(folder)!, clean, "");
-        var moved = MediaPaths(folder).ToList();
         Directory.Move(folder, to);
-        foreach (var f in moved)
-            if (Favs.Remove(f)) Favs.Add(System.IO.Path.Combine(to, System.IO.Path.GetFileName(f)));
-        SaveFavs();
+        RemapFavs(folder, to);
         Changed?.Invoke();
         return to;
     }
 
-    /// <summary>Deletes a folder; its clips go back to the main folder (nothing is lost).</summary>
-    public static void DeleteFolder(string folder, string root)
+    /// <summary>Deletes a folder; what it holds (clips and folders) goes up one level, nothing is lost.</summary>
+    public static void DeleteFolder(string folder)
     {
+        string parent = System.IO.Path.GetDirectoryName(folder.TrimEnd('\\', '/'))!;
         foreach (var f in MediaPaths(folder).ToList())
-            MoveFile(f, Unique(root, System.IO.Path.GetFileNameWithoutExtension(f), System.IO.Path.GetExtension(f)));
+            MoveFile(f, Unique(parent, System.IO.Path.GetFileNameWithoutExtension(f), System.IO.Path.GetExtension(f)));
+        foreach (var d in Folders(folder))
+        {
+            string to = Unique(parent, System.IO.Path.GetFileName(d), "");
+            Directory.Move(d, to);
+            RemapFavs(d, to);
+        }
         try { Directory.Delete(folder, false); }
         catch { Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(folder, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); }
         Changed?.Invoke();

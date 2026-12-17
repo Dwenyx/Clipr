@@ -230,9 +230,22 @@ public sealed class ClipPreview : Grid
         _seek.Children.Add(_seekKnob);
         _seek.MouseEnter += (_, _) => Knob(1.15);
         _seek.MouseLeave += (_, _) => { if (!_dragging) Knob(0.8); };
-        _seek.MouseLeftButtonDown += (_, e) => { _dragging = true; _seek.CaptureMouse(); Knob(1.3); SeekTo(e.GetPosition(_seek).X); e.Handled = true; };
+        // scrubbing: the video pauses while you slide, the bar follows the mouse at once and the picture
+        // catches up a few times per second (one seek at a time), then playback resumes where you let go
+        _seek.MouseLeftButtonDown += (_, e) =>
+        {
+            if (!_opened) return;
+            _dragging = true;
+            _resumeAfterSeek = _playing;
+            if (_playing) { _media.Pause(); _playing = false; }
+            _seek.CaptureMouse();
+            Knob(1.3);
+            SeekTo(e.GetPosition(_seek).X, force: true);
+            e.Handled = true;
+        };
         _seek.MouseMove += (_, e) => { if (_dragging) SeekTo(e.GetPosition(_seek).X); };
-        _seek.MouseLeftButtonUp += (_, e) => { if (!_dragging) return; _dragging = false; _seek.ReleaseMouseCapture(); Knob(_seek.IsMouseOver ? 1.15 : 0.8); e.Handled = true; };
+        _seek.MouseLeftButtonUp += (_, e) => { if (_dragging) { EndScrub(e.GetPosition(_seek).X); e.Handled = true; } };
+        _seek.LostMouseCapture += (_, _) => { if (_dragging) EndScrub(null); };
 
         _volumeIcon = Ui.Icon(VolumeIcon, 18, Ui.Brush("Text"), 1.7);
         var volume = RoundButton(null, "Couper le son (M)", ToggleMute, _volumeIcon);
@@ -364,16 +377,39 @@ public sealed class ClipPreview : Grid
         if (p < TimeSpan.Zero) p = TimeSpan.Zero;
         if (_duration > TimeSpan.Zero && p > _duration) p = _duration;
         _media.Position = p;
-        UpdateProgress();
+        UpdateProgress(_duration > TimeSpan.Zero ? p.TotalSeconds / _duration.TotalSeconds : 0);
+        _holdBarUntil = DateTime.Now.AddMilliseconds(350);
         if (_fullscreen) ShowBar();
     }
 
-    private void SeekTo(double x)
+    private bool _resumeAfterSeek;
+    private double _scrubRatio;
+    private DateTime _lastSeek;
+    /// <summary>After a seek, Position still reports the old time for a moment: keep showing where the user let go.</summary>
+    private DateTime _holdBarUntil;
+
+    private void SeekTo(double x, bool force = false)
     {
         if (!_opened || _duration <= TimeSpan.Zero) return;
-        double r = Math.Clamp(x / Math.Max(1, _seek.ActualWidth), 0, 1);
-        _media.Position = TimeSpan.FromSeconds(_duration.TotalSeconds * r);
-        UpdateProgress(r);
+        _scrubRatio = Math.Clamp(x / Math.Max(1, _seek.ActualWidth), 0, 1);
+        UpdateProgress(_scrubRatio);
+        if (force || (DateTime.Now - _lastSeek).TotalMilliseconds > 90)
+        {
+            _lastSeek = DateTime.Now;
+            _media.Position = TimeSpan.FromSeconds(_duration.TotalSeconds * _scrubRatio);
+        }
+    }
+
+    private void EndScrub(double? x)
+    {
+        _dragging = false;
+        if (_seek.IsMouseCaptured) _seek.ReleaseMouseCapture();
+        if (x != null) _scrubRatio = Math.Clamp(x.Value / Math.Max(1, _seek.ActualWidth), 0, 1);
+        _media.Position = TimeSpan.FromSeconds(_duration.TotalSeconds * _scrubRatio);
+        UpdateProgress(_scrubRatio);
+        _holdBarUntil = DateTime.Now.AddMilliseconds(350);
+        Knob(_seek.IsMouseOver ? 1.15 : 0.8);
+        if (_resumeAfterSeek) Play();
     }
 
     private void ToggleMute()
@@ -386,7 +422,7 @@ public sealed class ClipPreview : Grid
     /// <summary>Progress follows the screen's refresh rate while the preview is open.</summary>
     private void OnFrame(object? sender, EventArgs e)
     {
-        if (_playing && !_dragging && _opened) UpdateProgress();
+        if (_playing && !_dragging && _opened && DateTime.Now > _holdBarUntil) UpdateProgress();
     }
 
     private void UpdateProgress(double? ratio = null)
@@ -395,13 +431,14 @@ public sealed class ClipPreview : Grid
         double w = _seek.ActualWidth * r;
         _seekFill.Width = w;
         _knobMove.X = w;
-        UpdateTime();
+        UpdateTime(ratio);
     }
 
-    private void UpdateTime()
+    private void UpdateTime(double? ratio = null)
     {
         if (!_opened) { _time.Text = "0:00 / …"; return; }
-        _time.Text = $"{Format(_media.Position)} / {Format(_duration)}";
+        var at = ratio != null ? TimeSpan.FromSeconds(_duration.TotalSeconds * ratio.Value) : _media.Position;
+        _time.Text = $"{Format(at)} / {Format(_duration)}";
     }
 
     private static string Format(TimeSpan t) => t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : $"{(int)t.TotalMinutes}:{t.Seconds:00}";

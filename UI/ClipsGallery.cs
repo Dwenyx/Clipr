@@ -9,59 +9,75 @@ using Path = System.Windows.Shapes.Path;
 namespace Clipr.UI;
 
 /// <summary>
-/// Gallery of clips with collections: Favorites and the user's folders (real sub-folders of the clips folder).
-/// Hold a clip, then drag it onto a folder to file it.
+/// Gallery of clips. Folders are tiles like the videos (real folders on disk, any depth):
+/// drag a video onto a folder to file it, onto another video to make a folder with both,
+/// a folder onto a folder to put it inside, or onto "back" to take it out.
 /// </summary>
 public sealed class ClipsPage : UserControl
 {
     private const string FolderIcon = "M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z";
     private const string PlusIcon = "M12,5 L12,19 M5,12 L19,12";
     private const string BackIcon = "M15,5 L8,12 L15,19";
+    private const string PencilIcon = "M4,20 L8,19 L19,8 L16,5 L5,16 Z M14,7 L17,10";
+    private const string TrashIcon = "M5,7 L19,7 M10,7 L10,4.5 L14,4.5 L14,7 M7,7 L8,20 L16,20 L17,7";
+    private const double TileW = 240, TileH = 135;
+    private const int HoldMs = 250;
 
     private readonly ClipService _svc;
+    private readonly bool _shots;
     private readonly WrapPanel _grid = new();
-    private readonly WrapPanel _strip = new() { Margin = new Thickness(-4, 0, 0, 14) };
+    private readonly TranslateTransform _gridMove = new();
     private readonly TextBlock _title = Ui.Text("Mes clips", "H1");
     private readonly TextBlock _count = Ui.Text("", "Sub", 14);
-    private readonly StackPanel _folderTools = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _titles = new() { Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
+    private readonly Border _back;
+    private readonly StackPanel _tools = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _empty = new() { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 60, 0, 0), Visibility = Visibility.Collapsed };
     private readonly TextBlock _emptyTitle = Ui.Text("", "Body", 17);
     private readonly TextBlock _emptyText = Ui.Text("", "Sub");
     private readonly Canvas _dragLayer = new() { IsHitTestVisible = false };
+    private readonly Border _dropRing;
+    private readonly Border _dropHint;
+    private readonly TextBlock _dropHintText = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White };
     private readonly ScrollViewer _scroll;
 
-    /// <summary>null = main folder, "★" = favorites, otherwise the folder path.</summary>
+    /// <summary>null = main folder, "★" = favorites, otherwise a folder path.</summary>
     private string? _view;
     private bool _dirty = true;
     private bool _selfChange;
-    private readonly Dictionary<string, Border> _cards = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<(FrameworkElement tile, string? target, TextBlock? count)> _dropTargets = new();
+    private string _folder;
 
-    /// <summary>true = the "Captures" page: screenshots only, no folders.</summary>
-    private readonly bool _shots;
+    private enum Kind { Clip, Folder, Favorites, Back }
+    private sealed record Target(FrameworkElement Element, Kind Kind, string? Path, ClipItem? Clip);
+    private readonly Dictionary<string, Border> _cards = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<Target> _targets = new();
 
     public ClipsPage(ClipService svc, bool shots = false)
     {
         _svc = svc;
         _shots = shots;
-        if (shots) _title.Text = "Captures";
+        _folder = svc.Settings.OutputFolder;
 
-        // ---- header ----
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 18) };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        actions.Children.Add(_folderTools);
-        DockPanel.SetDock(actions, Dock.Right);
-        header.Children.Add(actions);
-        var titles = new StackPanel { Margin = new Thickness(0, 0, 16, 0) };
+        // ---- header: [back] title · tools ----
+        _back = Ui.IconButton(BackIcon, "Retour", GoUp);
+        _back.Margin = new Thickness(0, 0, 14, 0);
+        _back.Visibility = Visibility.Collapsed;
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 20) };
+        DockPanel.SetDock(_back, Dock.Left);
+        header.Children.Add(_back);
+        DockPanel.SetDock(_tools, Dock.Right);
+        header.Children.Add(_tools);
         _title.TextTrimming = TextTrimming.CharacterEllipsis;
         _title.TextWrapping = TextWrapping.NoWrap;
-        titles.Children.Add(_title);
+        _titles.Children.Add(_title);
         _count.Margin = new Thickness(0, 4, 0, 0);
-        titles.Children.Add(_count);
-        header.Children.Add(titles);
+        _count.TextTrimming = TextTrimming.CharacterEllipsis;
+        _count.TextWrapping = TextWrapping.NoWrap;
+        _titles.Children.Add(_count);
+        header.Children.Add(_titles);
 
         // ---- empty state ----
-        _empty.Children.Add(Ui.Icon("M4,5 L20,5 L20,19 L4,19 Z M10,9 L15,12 L10,15 Z", 46, Ui.Brush("Surface3"), 1.6));
+        _empty.Children.Add(Ui.Icon(shots ? ClipCard.ShotIcon : "M4,5 L20,5 L20,19 L4,19 Z M10,9 L15,12 L10,15 Z", 46, Ui.Brush("Surface3"), 1.6));
         _emptyTitle.HorizontalAlignment = HorizontalAlignment.Center;
         _emptyTitle.Margin = new Thickness(0, 16, 0, 4);
         _emptyTitle.FontWeight = FontWeights.SemiBold;
@@ -71,20 +87,23 @@ public sealed class ClipsPage : UserControl
         _emptyText.MaxWidth = 420;
         _empty.Children.Add(_emptyText);
 
-        var list = new StackPanel();
-        var stripTitle = Ui.Text("DOSSIERS ET FAVORIS", "H2");
-        stripTitle.Margin = new Thickness(2, 0, 0, 8);
-        stripTitle.ToolTip = "Reste appuyé sur un clip, puis glisse-le sur un dossier pour le ranger.";
-        if (!shots)
-        {
-            list.Children.Add(stripTitle);
-            list.Children.Add(_strip);
-        }
-        var body = new Grid();
+        var body = new Grid { RenderTransform = _gridMove };
         body.Children.Add(_grid);
         body.Children.Add(_empty);
-        list.Children.Add(body);
-        _scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(0, 0, -16, 0), Padding = new Thickness(0, 0, 16, 0) };
+        _scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(0, 0, -16, 0), Padding = new Thickness(0, 0, 16, 0) };
+
+        // ---- drop feedback: a ring around the target and a small label ----
+        _dropRing = new Border
+        {
+            CornerRadius = new CornerRadius(14), BorderBrush = Ui.Brush("Accent"), BorderThickness = new Thickness(2.5), Opacity = 0,
+            Background = new SolidColorBrush(Color.FromArgb(30, 255, 255, 255)),
+        };
+        _dropHint = new Border
+        {
+            CornerRadius = new CornerRadius(8), Background = Ui.Brush("Accent"), Padding = new Thickness(9, 4, 9, 5), Opacity = 0, Child = _dropHintText,
+        };
+        _dragLayer.Children.Add(_dropRing);
+        _dragLayer.Children.Add(_dropHint);
 
         var dock = new DockPanel();
         DockPanel.SetDock(header, Dock.Top);
@@ -95,7 +114,7 @@ public sealed class ClipsPage : UserControl
         root.Children.Add(_dragLayer);
         Content = root;
 
-        Ui.Enter(titles, 0);
+        Ui.Enter(_titles, 0);
         // rebuilding every tile on each visit made page changes stutter: only reload when something changed
         Loaded += (_, _) => { if (_dirty) Reload(); };
         _svc.ClipSaved += OnSaved;
@@ -103,15 +122,14 @@ public sealed class ClipsPage : UserControl
         _svc.SettingsChanged += OnSettings;
         ClipLibrary.Deleted += OnDeleted;
         ClipLibrary.Changed += OnLibraryChanged;
-        _folder = svc.Settings.OutputFolder;
 
         MouseMove += OnDragMove;
         MouseLeftButtonUp += OnDragDrop;
         LostMouseCapture += (_, _) => { if (_drag != null && !_dropping) CancelDrag(); };
     }
 
-    private string _folder;
     private string Root => _svc.Settings.OutputFolder;
+    private string Current => _view is null or "★" ? Root : _view;
 
     public void Detach()
     {
@@ -123,7 +141,7 @@ public sealed class ClipsPage : UserControl
     }
 
     private void OnSaved(string _, bool __) { _dirty = true; if (IsLoaded) Reload(); }
-    private void OnShot(string _) { _dirty = true; if (IsLoaded) Reload(); }
+    private void OnShot(string _) { if (!_shots) return; _dirty = true; if (IsLoaded) Reload(); }
 
     private void OnLibraryChanged()
     {
@@ -141,183 +159,247 @@ public sealed class ClipsPage : UserControl
         if (IsLoaded) Reload();
     }
 
-    // ---------------- views ----------------
+    // ---------------- navigation ----------------
 
-    private void ShowView(string? view)
+    private void ShowView(string? view, bool forward)
     {
         if (_drag != null) return;
-       
         _view = view;
         Reload();
         _scroll.ScrollToTop();
-        Ui.Enter(_title, 0, 8, 260);
+        // slide in from the side we're going to
+        Ui.Animate(_gridMove, TranslateTransform.XProperty, 0, 340, Ui.Out, 0, forward ? 36 : -36);
+        Ui.Enter(_titles, 0, 6, 260);
     }
+
+    private string? ParentView()
+    {
+        if (_view is null or "★") return null;
+        var parent = System.IO.Path.GetDirectoryName(_view.TrimEnd('\\', '/'));
+        return parent == null || string.Equals(parent.TrimEnd('\\', '/'), Root.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase) ? null : parent;
+    }
+
+    private void GoUp() => ShowView(ParentView(), forward: false);
 
     private void Reload()
     {
         _dirty = false;
         if (_view != null && _view != "★" && !Directory.Exists(_view)) _view = null;
 
-        List<ClipItem> clips = _shots
-            ? ClipLibrary.ListAll(Root).Where(c => c.IsImage).ToList()
-            : (_view switch
-            {
-                null => ClipLibrary.List(Root),
-                "★" => ClipLibrary.Favorites(Root),
-                _ => ClipLibrary.List(_view),
-            }).Where(c => !c.IsImage).ToList();
-
         _title.Text = _shots ? "Captures" : _view switch { null => "Mes clips", "★" => "Favoris", _ => System.IO.Path.GetFileName(_view) };
-        BuildFolderTools();
-        BuildStrip();
+        _back.Visibility = _view == null || _shots ? Visibility.Collapsed : Visibility.Visible;
+        BuildTools();
 
         _grid.Children.Clear();
         _cards.Clear();
+        _targets.Clear();
+        if (_view != null) _targets.Add(new Target(_back, Kind.Back, null, null));
         int i = 0;
-        foreach (var c in clips)
+
+        if (_shots)
         {
-            var card = ClipCard.Build(c, small: false, onDelete: Delete);
-            card.Margin = new Thickness(0, 0, 18, 22);
-            _cards[c.Path] = card;
-            if (!_shots) HookLongPress(card, c);
-            _grid.Children.Add(card);
-            Ui.Enter(card, Math.Min(i++, 16) * 35, 18, 380);
-            _ = ClipLibrary.LoadAsync(c, _svc.FfmpegPath);
+            foreach (var c in ClipLibrary.ListAll(Root).Where(c => c.IsImage)) AddClip(c, i++, draggable: false);
+            UpdateCount();
+            return;
         }
+
+        if (_view == null)
+        {
+            var favs = ClipLibrary.Favorites(Root).Where(c => !c.IsImage).ToList();
+            if (favs.Count > 0) AddTile(FolderTile(null, "Favoris", favs, 0, favorites: true), i++, new Target(null!, Kind.Favorites, "★", null));
+        }
+        if (_view != "★")
+            foreach (var f in ClipLibrary.Folders(Current))
+            {
+                var (vids, subs) = ClipLibrary.Peek(f);
+                var tile = FolderTile(f, System.IO.Path.GetFileName(f), vids, subs);
+                _cards[f] = tile;
+                AddTile(tile, i++, new Target(null!, Kind.Folder, f, null));
+            }
+
+        var clips = (_view == "★" ? ClipLibrary.Favorites(Root) : ClipLibrary.List(Current)).Where(c => !c.IsImage);
+        foreach (var c in clips) AddClip(c, i++, draggable: _view != "★");
         UpdateCount();
+    }
+
+    private void AddClip(ClipItem c, int index, bool draggable)
+    {
+        var card = ClipCard.Build(c, small: false, onDelete: Delete);
+        card.Margin = new Thickness(0, 0, 18, 22);
+        _cards[c.Path] = card;
+        if (draggable)
+        {
+            HookDrag(card, c, null);
+            _targets.Add(new Target(card, Kind.Clip, c.Path, c));
+        }
+        _grid.Children.Add(card);
+        Ui.Enter(card, Math.Min(index, 16) * 30, 16, 360);
+        _ = ClipLibrary.LoadAsync(c, _svc.FfmpegPath);
+    }
+
+    private void AddTile(Border tile, int index, Target t)
+    {
+        _targets.Add(t with { Element = tile });
+        _grid.Children.Add(tile);
+        Ui.Enter(tile, Math.Min(index, 16) * 30, 16, 360);
     }
 
     private void UpdateCount()
     {
-        int n = _cards.Count;
+        int vids = _cards.Keys.Count(p => File.Exists(p) && !p.EndsWith(".png", StringComparison.OrdinalIgnoreCase));
         int shots = _cards.Keys.Count(p => p.EndsWith(".png", StringComparison.OrdinalIgnoreCase));
-        int vids = n - shots;
+        int folders = _cards.Keys.Count(Directory.Exists);
         var parts = new List<string>();
+        if (_view is not null and not "★") parts.Add(Breadcrumb());
+        if (folders > 0) parts.Add(folders == 1 ? "1 dossier" : $"{folders} dossiers");
         if (vids > 0) parts.Add(vids == 1 ? "1 clip" : $"{vids} clips");
         if (shots > 0) parts.Add(shots == 1 ? "1 capture" : $"{shots} captures");
-        _count.Text = n == 0 ? "Rien pour le moment" : string.Join(" · ", parts);
-        _empty.Visibility = n == 0 ? Visibility.Visible : Visibility.Collapsed;
+        int n = _cards.Count;
+        _count.Text = parts.Count == 0 ? "Rien pour le moment" : string.Join(" · ", parts);
+        _empty.Visibility = _grid.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         (_emptyTitle.Text, _emptyText.Text) = _shots
             ? ("Aucune capture pour l'instant", $"Appuie sur {Settings.HotkeyToText(_svc.Settings.ShotHotkey)} pour prendre une capture d'écran.")
             : _view switch
-        {
-            null => ("Aucun clip pour l'instant", $"Lance un jeu et appuie sur {Ui.HotkeyText(_svc.Settings)}, ou {Ui.RecordHotkeyText(_svc.Settings)} pour un enregistrement libre."),
-            "★" => ("Pas encore de favoris", "Clique sur l'étoile d'un clip pour le retrouver ici."),
-            _ => ("Ce dossier est vide", "Reste appuyé sur un clip, puis glisse-le ici."),
-        };
-        if (n == 0) Ui.Enter(_empty);
-    }
-
-    /// <summary>Folder view: rename / delete the folder.</summary>
-    private void BuildFolderTools()
-    {
-        _folderTools.Children.Clear();
-        if (_shots || _view == null || _view == "★") return;
-        string folder = _view;
-        var rename = Ui.IconButton("M4,20 L8,19 L19,8 L16,5 L5,16 Z M14,7 L17,10", "Renommer le dossier", () => RenameFolderInline(folder));
-        rename.Margin = new Thickness(8, 0, 0, 0);
-        var delete = Ui.IconButton("M5,7 L19,7 M10,7 L10,4.5 L14,4.5 L14,7 M7,7 L8,20 L16,20 L17,7", "Supprimer le dossier", () =>
-            MainWindow.ConfirmFrom(this, $"Supprimer le dossier « {System.IO.Path.GetFileName(folder)} » ?",
-                "Ses clips ne sont pas effacés : ils reviennent dans Mes clips.", "Supprimer", () =>
-        {
-            try
             {
-                _selfChange = true;
-                ClipLibrary.DeleteFolder(folder, Root);
-            }
-            catch (Exception ex) { Log.Write("Delete folder: " + ex.Message); }
-            finally { _selfChange = false; }
-            _view = null;
-            Reload();
-            (Window.GetWindow(this) as MainWindow)?.ShowToast("Dossier supprimé · ses clips sont revenus dans Mes clips", true);
-        }), "Rec");
-        delete.Margin = new Thickness(8, 0, 0, 0);
-        _folderTools.Children.Add(rename);
-        _folderTools.Children.Add(delete);
+                null => ("Aucun clip pour l'instant", $"Lance un jeu et appuie sur {Ui.HotkeyText(_svc.Settings)}, ou {Ui.RecordHotkeyText(_svc.Settings)} pour un enregistrement libre."),
+                "★" => ("Pas encore de favoris", "Clique sur l'étoile d'un clip pour le retrouver ici."),
+                _ => ("Ce dossier est vide", "Glisse un clip sur le bouton Retour pour le sortir, ou ici depuis Mes clips."),
+            };
+        if (_empty.Visibility == Visibility.Visible) Ui.Enter(_empty);
     }
 
-    /// <summary>The row of collections: back, Favorites, folders. They are also drop targets.</summary>
-    private void BuildStrip()
+    /// <summary>"Mes clips › Jeux" for a folder inside another.</summary>
+    private string Breadcrumb()
     {
-        _strip.Children.Clear();
-        _dropTargets.Clear();
-        int i = 0;
+        var names = new List<string>();
+        for (var d = System.IO.Path.GetDirectoryName(_view!.TrimEnd('\\', '/'));
+             d != null && ClipLibrary.IsInside(d, Root) && !string.Equals(d.TrimEnd('\\', '/'), Root.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+             d = System.IO.Path.GetDirectoryName(d))
+            names.Insert(0, System.IO.Path.GetFileName(d));
+        names.Insert(0, "Mes clips");
+        return string.Join(" › ", names);
+    }
+
+    private void BuildTools()
+    {
+        _tools.Children.Clear();
+        if (_shots || _view == "★") return;
         if (_view != null)
         {
-            var back = Tile(BackIcon, "Retour", null, Ui.Brush("Text"), () => ShowView(null), out _);
-            back.ToolTip = "Revenir à Mes clips (tu peux aussi y glisser un clip pour le sortir du dossier)";
-            _dropTargets.Add((back, Root, null));
-            AddTile(back, i++);
+            string folder = _view;
+            var rename = Ui.IconButton(PencilIcon, "Renommer", () => EditName(_title, folder, isPageTitle: true));
+            rename.Margin = new Thickness(8, 0, 0, 0);
+            _tools.Children.Add(rename);
+            var delete = Ui.IconButton(TrashIcon, "Supprimer le dossier", () => DeleteFolder(folder), "Rec");
+            delete.Margin = new Thickness(8, 0, 0, 0);
+            _tools.Children.Add(delete);
         }
-        if (_view != "★")
-        {
-            var fav = Tile(ClipPreview.StarIcon, "Favoris", ClipLibrary.Favorites(Root).Count, ClipPreview.Gold, () => ShowView("★"), out var favCount, filled: true);
-            _dropTargets.Add((fav, "★", favCount));
-            AddTile(fav, i++);
-        }
-        foreach (var f in ClipLibrary.Folders(Root))
-        {
-            if (string.Equals(f, _view, StringComparison.OrdinalIgnoreCase)) continue;
-            string folder = f;
-            var tile = Tile(FolderIcon, System.IO.Path.GetFileName(f), ClipLibrary.CountIn(f), Ui.Brush("Accent"), () => ShowView(folder), out var count);
-            _dropTargets.Add((tile, folder, count));
-            AddTile(tile, i++);
-        }
-        if (_view == null)
-        {
-            var add = Tile(PlusIcon, "Nouveau dossier", null, Ui.Brush("SubText"), NewFolder, out _);
-            add.Background = Brushes.Transparent;
-            add.BorderBrush = Ui.Brush("Line");
-            add.BorderThickness = new Thickness(1.5);
-            AddTile(add, i++);
-        }
+        var add = Ui.IconButton(PlusIcon, "Nouveau dossier", NewFolder);
+        add.Margin = new Thickness(8, 0, 0, 0);
+        _tools.Children.Add(add);
     }
 
-    private void AddTile(FrameworkElement tile, int index)
-    {
-        _strip.Children.Add(tile);
-        Ui.Enter(tile, index * 30, 10, 300);
-    }
+    // ---------------- folder tile (same shape as a video) ----------------
 
-    private Border Tile(string icon, string name, int? count, Brush color, Action click, out TextBlock? countText, bool filled = false)
+    private Border FolderTile(string? path, string name, List<ClipItem> videos, int subFolders, bool favorites = false)
     {
-        var badge = new Grid { Width = 34, Height = 34 };
-        badge.Children.Add(new Border { CornerRadius = new CornerRadius(10), Background = color, Opacity = 0.16 });
-        var ic = Ui.Icon(icon, 17, color, 1.9);
-        if (filled) ic.Fill = color;
-        badge.Children.Add(ic);
-        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 4, 0) };
-        var label = Ui.Text(name, "Body", 13.5);
-        label.FontWeight = FontWeights.SemiBold;
-        label.TextTrimming = TextTrimming.CharacterEllipsis;
-        label.TextWrapping = TextWrapping.NoWrap;
-        label.MaxWidth = 150;
-        texts.Children.Add(label);
-        countText = null;
-        if (count != null)
+        var thumb = new Grid { Width = TileW, Height = TileH, ClipToBounds = true, Background = Ui.Brush("Surface2") };
+        var preview = videos.Take(4).ToList();
+        var zoom = new ScaleTransform(1, 1);
+        if (preview.Count > 0)
         {
-            countText = Ui.Text(count == 1 ? "1 clip" : $"{count} clips", "Sub", 12);
-            texts.Children.Add(countText);
+            // mosaic of the latest clips inside
+            var mosaic = new System.Windows.Controls.Primitives.UniformGrid
+            {
+                Columns = preview.Count == 1 ? 1 : 2, Rows = preview.Count <= 2 ? 1 : 2,
+                RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = zoom,
+            };
+            foreach (var c in preview)
+            {
+                var img = new Image { Stretch = Stretch.UniformToFill, Margin = new Thickness(1) };
+                img.SetBinding(Image.SourceProperty, new System.Windows.Data.Binding(nameof(ClipItem.Thumb)) { Source = c });
+                mosaic.Children.Add(img);
+                _ = ClipLibrary.LoadAsync(c, _svc.FfmpegPath);
+            }
+            thumb.Children.Add(mosaic);
+            thumb.Children.Add(new Border { Background = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(200, 0, 0, 0), 90) });
         }
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(badge);
-        row.Children.Add(texts);
-
-        var hover = new Border { CornerRadius = new CornerRadius(14), Background = Brushes.White, Opacity = 0 };
-        var ring = new Border { CornerRadius = new CornerRadius(14), BorderBrush = Ui.Brush("Accent"), BorderThickness = new Thickness(2), Opacity = 0, Tag = "ring" };
-        var g = new Grid();
-        g.Children.Add(hover);
-        g.Children.Add(new Border { Padding = new Thickness(10, 9, 14, 9), Child = row });
-        g.Children.Add(ring);
-        var tile = new Border
+        else
         {
-            Background = Ui.Brush("Surface"), CornerRadius = new CornerRadius(14), Margin = new Thickness(4), Child = g,
-            Cursor = Cursors.Hand, MinWidth = 150, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(1, 1),
+            thumb.Children.Add(Ui.Icon(FolderIcon, 40, Ui.Brush("Surface3"), 1.6));
+        }
+
+        // badge: folder (or star) + count
+        var badgeRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var icon = Ui.Icon(favorites ? ClipPreview.StarIcon : FolderIcon, 14, favorites ? ClipPreview.Gold : Brushes.White, 1.8);
+        if (favorites) icon.Fill = ClipPreview.Gold;
+        badgeRow.Children.Add(icon);
+        int total = videos.Count + subFolders;
+        if (total > 0)
+            badgeRow.Children.Add(new TextBlock { Text = total.ToString(), Foreground = Brushes.White, FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        thumb.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(190, 0, 0, 0)), CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 4, 8, 4),
+            Margin = new Thickness(8), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Child = badgeRow,
+        });
+        thumb.Clip = new RectangleGeometry(new Rect(0, 0, TileW, TileH), 12, 12);
+
+        // the tab on top makes it read as a folder at a glance
+        var tab = new Border
+        {
+            Width = 70, Height = 8, CornerRadius = new CornerRadius(6, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(14, 0, 0, -1), Background = favorites ? ClipPreview.Gold : Ui.Brush("Surface3"),
         };
-        tile.MouseEnter += (_, _) => { if (_drag == null) Ui.Animate(hover, OpacityProperty, 0.05, 150); };
-        tile.MouseLeave += (_, _) => Ui.Animate(hover, OpacityProperty, 0, 220);
-        tile.MouseLeftButtonUp += (_, e) => { if (_drag != null) return; e.Handled = true; click(); };
-        return tile;
+        var thumbStack = new StackPanel();
+        thumbStack.Children.Add(tab);
+        thumbStack.Children.Add(new Border { CornerRadius = new CornerRadius(12), Child = thumb });
+        var lift = new TranslateTransform();
+        thumbStack.RenderTransform = lift;
+
+        var info = new DockPanel { Margin = new Thickness(4, 9, 4, 0) };
+        var sub = Ui.Text(Describe(videos.Count, subFolders), "Sub", 12);
+        DockPanel.SetDock(sub, Dock.Right);
+        info.Children.Add(sub);
+        var title = Ui.Text(name, "Body", 13.5);
+        title.FontWeight = FontWeights.SemiBold;
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        title.TextWrapping = TextWrapping.NoWrap;
+        info.Children.Add(title);
+
+        var stack = new StackPanel();
+        stack.Children.Add(thumbStack);
+        stack.Children.Add(info);
+        var card = new Border { Child = stack, Width = TileW, Margin = new Thickness(0, -7, 18, 22), Cursor = Cursors.Hand, Background = Brushes.Transparent, Tag = title };
+
+        card.MouseEnter += (_, _) =>
+        {
+            if (_drag != null) return;
+            Ui.Animate(lift, TranslateTransform.YProperty, -3, 250);
+            Ui.Animate(zoom, ScaleTransform.ScaleXProperty, 1.06, 380);
+            Ui.Animate(zoom, ScaleTransform.ScaleYProperty, 1.06, 380);
+        };
+        card.MouseLeave += (_, _) =>
+        {
+            Ui.Animate(lift, TranslateTransform.YProperty, 0, 250);
+            Ui.Animate(zoom, ScaleTransform.ScaleXProperty, 1, 380);
+            Ui.Animate(zoom, ScaleTransform.ScaleYProperty, 1, 380);
+        };
+        card.MouseLeftButtonUp += (_, e) =>
+        {
+            if (_drag != null || e.Handled) return;
+            e.Handled = true;
+            ShowView(favorites ? "★" : path, forward: true);
+        };
+        if (path != null) HookDrag(card, null, path);
+        return card;
+    }
+
+    private static string Describe(int videos, int folders)
+    {
+        var parts = new List<string>();
+        if (folders > 0) parts.Add(folders == 1 ? "1 dossier" : $"{folders} dossiers");
+        if (videos > 0 || folders == 0) parts.Add(videos switch { 0 => "vide", 1 => "1 clip", _ => $"{videos} clips" });
+        return string.Join(" · ", parts);
     }
 
     // ---------------- folders ----------------
@@ -327,38 +409,44 @@ public sealed class ClipsPage : UserControl
         try
         {
             _selfChange = true;
-            var path = ClipLibrary.CreateFolder(Root, "Nouveau dossier");
+            var path = ClipLibrary.CreateFolder(Current, "Nouveau dossier");
             _selfChange = false;
-            _view = null;
             Reload();
-            RenameFolderInline(path);
+            RenameTile(path);
         }
         catch (Exception ex) { _selfChange = false; Log.Write("New folder: " + ex.Message); }
     }
 
-    /// <summary>Shows a name box over the folder's tile (or the page title in the folder view).</summary>
-    private void RenameFolderInline(string folder)
+    /// <summary>Puts the cursor in the name of a folder tile.</summary>
+    private void RenameTile(string folder)
     {
+        if (!_cards.TryGetValue(folder, out var card) || card.Tag is not TextBlock name) return;
+        Ui.Pop(card, 1.06);
+        card.BringIntoView();
+        EditName(name, folder, isPageTitle: false);
+    }
+
+    /// <summary>Swaps a name for a text box in place; Enter keeps it, Esc cancels.</summary>
+    private void EditName(TextBlock label, string folder, bool isPageTitle)
+    {
+        if (label.Parent is not Panel parent) return;
         var box = new TextBox
         {
-            Text = System.IO.Path.GetFileName(folder), FontSize = 14, FontWeight = FontWeights.SemiBold, MinWidth = 220,
-            Padding = new Thickness(8, 5, 8, 5), Background = Ui.Brush("Surface2"), Foreground = Ui.Brush("Text"),
+            Text = System.IO.Path.GetFileName(folder), FontSize = label.FontSize, FontWeight = FontWeights.SemiBold, MinWidth = isPageTitle ? 260 : 120,
+            Padding = new Thickness(4, 1, 4, 1), Background = Ui.Brush("Surface2"), Foreground = Ui.Brush("Text"),
             CaretBrush = Ui.Brush("Accent"), BorderBrush = Ui.Brush("Accent"), BorderThickness = new Thickness(1.5), SelectionBrush = Ui.Brush("Accent"),
+            HorizontalAlignment = HorizontalAlignment.Left,
         };
-        var hint = Ui.Text("Nom du dossier · Entrée pour valider", "Sub", 12);
-        hint.Margin = new Thickness(2, 6, 0, 0);
-        var panel = new StackPanel { Margin = new Thickness(4, 4, 0, 14) };
-        panel.Children.Add(box);
-        panel.Children.Add(hint);
-        var list = (StackPanel)_scroll.Content;
-        list.Children.Insert(0, panel);
-        Ui.Enter(panel, 0, 8, 240);
+        int index = parent.Children.IndexOf(label);
+        label.Visibility = Visibility.Collapsed;
+        parent.Children.Insert(index, box);
         bool done = false;
         void Finish(bool commit)
         {
             if (done) return;
             done = true;
-            list.Children.Remove(panel);
+            parent.Children.Remove(box);
+            label.Visibility = Visibility.Visible;
             if (!commit) return;
             try
             {
@@ -376,107 +464,111 @@ public sealed class ClipsPage : UserControl
             else if (e.Key == Key.Escape) { e.Handled = true; Finish(false); }
         };
         box.LostKeyboardFocus += (_, _) => Finish(true);
+        box.MouseLeftButtonUp += (_, e) => e.Handled = true;
         Dispatcher.BeginInvoke(() => { box.Focus(); Keyboard.Focus(box); box.SelectAll(); }, System.Windows.Threading.DispatcherPriority.Input);
     }
 
-    // ---------------- long press + drag to a folder ----------------
+    private void DeleteFolder(string folder) =>
+        MainWindow.ConfirmFrom(this, $"Supprimer le dossier « {System.IO.Path.GetFileName(folder)} » ?",
+            "Ce qu'il contient n'est pas effacé : ça remonte d'un niveau.", "Supprimer", () =>
+            {
+                var up = ParentView();
+                try
+                {
+                    _selfChange = true;
+                    ClipLibrary.DeleteFolder(folder);
+                }
+                catch (Exception ex) { Log.Write("Delete folder: " + ex.Message); }
+                finally { _selfChange = false; }
+                ShowView(up, forward: false);
+                (Window.GetWindow(this) as MainWindow)?.ShowToast("Dossier supprimé · son contenu est remonté d'un niveau", true);
+            });
+
+    // ---------------- drag & drop ----------------
 
     private sealed class DragState
     {
-        public required ClipItem Item;
+        public ClipItem? Clip;
+        public string? Folder;
         public required Border Card;
-        public required Border Ghost;
+        public required FrameworkElement Ghost;
         public required TranslateTransform Move;
         public required ScaleTransform Scale;
         public Point Grab;
-        public FrameworkElement? Over;
+        public Target? Over;
     }
 
     private DragState? _drag;
     private bool _dropping;
     private System.Windows.Threading.DispatcherTimer? _hold;
 
-    private const int HoldMs = 200;
-
-    private void HookLongPress(Border card, ClipItem item)
+    /// <summary>Hold still a moment, or just move while the button is down, to pick a tile up.</summary>
+    private void HookDrag(Border card, ClipItem? clip, string? folder)
     {
         Point start = default;
-        var press = new ScaleTransform(1, 1);
+        bool armed = false;
         card.PreviewMouseLeftButtonDown += (_, e) =>
         {
-            if (_drag != null) return;
+            if (_drag != null || e.OriginalSource is TextBox) return;
             start = e.GetPosition(this);
-            card.RenderTransformOrigin = new Point(0.5, 0.5);
-            card.RenderTransform = press;
-            // slow squeeze while holding: tells you something is about to happen
-            Ui.Animate(press, ScaleTransform.ScaleXProperty, 0.96, HoldMs);
-            Ui.Animate(press, ScaleTransform.ScaleYProperty, 0.96, HoldMs);
+            armed = true;
             _hold?.Stop();
             _hold = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(HoldMs) };
             _hold.Tick += (_, _) =>
             {
                 _hold?.Stop();
                 _hold = null;
-                if (Mouse.LeftButton == MouseButtonState.Pressed) StartDrag(card, item, Mouse.GetPosition(this));
-                else Release(press);
+                if (armed && Mouse.LeftButton == MouseButtonState.Pressed) { armed = false; StartDrag(card, clip, folder, Mouse.GetPosition(this)); }
             };
             _hold.Start();
         };
         card.PreviewMouseMove += (_, e) =>
         {
-            if (_hold == null || _drag != null) return;
+            if (!armed || _drag != null) return;
+            if (e.LeftButton != MouseButtonState.Pressed) { armed = false; return; }
             var p = e.GetPosition(this);
-            // moving while the button is down picks the clip up right away (no need to wait)
             if (Math.Abs(p.X - start.X) + Math.Abs(p.Y - start.Y) > 6)
             {
-                _hold.Stop(); _hold = null;
-                if (e.LeftButton == MouseButtonState.Pressed) StartDrag(card, item, p);
-                else Release(press);
+                armed = false;
+                _hold?.Stop(); _hold = null;
+                StartDrag(card, clip, folder, p);
             }
         };
-        card.PreviewMouseLeftButtonUp += (_, _) =>
-        {
-            if (_hold != null) { _hold.Stop(); _hold = null; }
-            if (_drag == null) Release(press);
-        };
+        card.PreviewMouseLeftButtonUp += (_, _) => { armed = false; _hold?.Stop(); _hold = null; };
     }
 
-    private static void Release(ScaleTransform press)
+    private void StartDrag(Border card, ClipItem? clip, string? folder, Point at)
     {
-        Ui.Animate(press, ScaleTransform.ScaleXProperty, 1, 220, Ui.Back);
-        Ui.Animate(press, ScaleTransform.ScaleYProperty, 1, 220, Ui.Back);
-    }
-
-    private void StartDrag(Border card, ClipItem item, Point at)
-    {
-        if (_dropTargets.Count == 0)
+        // the ghost is a snapshot of the tile itself (taken before the tile fades)
+        double w = card.ActualWidth, h = card.ActualHeight;
+        var dpi = VisualTreeHelper.GetDpi(card);
+        var shot = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            Math.Max(1, (int)Math.Ceiling(w * dpi.DpiScaleX)), Math.Max(1, (int)Math.Ceiling(h * dpi.DpiScaleY)),
+            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen()) dc.DrawRectangle(new VisualBrush(card), null, new Rect(0, 0, w, h));
+        shot.Render(dv);
+        shot.Freeze();
+        var ghost = new System.Windows.Shapes.Rectangle
         {
-            (Window.GetWindow(this) as MainWindow)?.ShowToast("Crée d'abord un dossier avec « Nouveau dossier »", false);
-            if (card.RenderTransform is ScaleTransform st) Release(st);
-            return;
-        }
-       
-        const double w = 176, h = 99;
-        var img = new Grid { Width = w, Height = h, Background = Ui.Brush("Surface3") };
-        if (item.Thumb != null) img.Children.Add(new Image { Source = item.Thumb, Stretch = Stretch.UniformToFill });
-        img.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 12, 12);
-        var ghost = new Border
-        {
-            Child = img, CornerRadius = new CornerRadius(12), BorderBrush = Ui.Brush("Accent"), BorderThickness = new Thickness(2),
+            Width = w, Height = h, Fill = new ImageBrush(shot),
             Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 10, Opacity = 0.55, Color = Colors.Black },
+            Opacity = 0.95,
         };
-        var move = new TranslateTransform(at.X - w / 2, at.Y - h / 2);
-        var scale = new ScaleTransform(0.9, 0.9, w / 2, h / 2);
+        var origin = card.TransformToAncestor(this).Transform(new Point(0, 0));
+        var grab = new Point(at.X - origin.X, at.Y - origin.Y);
+        var move = new TranslateTransform(origin.X, origin.Y);
+        var scale = new ScaleTransform(1, 1, grab.X, grab.Y);
         var tg = new TransformGroup();
         tg.Children.Add(scale);
         tg.Children.Add(move);
         ghost.RenderTransform = tg;
         _dragLayer.Children.Add(ghost);
         var spring = new ElasticEase { Oscillations = 1, Springiness = 5, EasingMode = EasingMode.EaseOut };
-        Ui.Animate(scale, ScaleTransform.ScaleXProperty, 1.06, 420, spring);
-        Ui.Animate(scale, ScaleTransform.ScaleYProperty, 1.06, 420, spring);
-        Ui.Animate(card, OpacityProperty, 0.3, 200);
-        _drag = new DragState { Item = item, Card = card, Ghost = ghost, Move = move, Scale = scale, Grab = new Point(w / 2, h / 2) };
+        Ui.Animate(scale, ScaleTransform.ScaleXProperty, 0.8, 380, spring);
+        Ui.Animate(scale, ScaleTransform.ScaleYProperty, 0.8, 380, spring);
+        Ui.Animate(card, OpacityProperty, 0.25, 180);
+        _drag = new DragState { Clip = clip, Folder = folder, Card = card, Ghost = ghost, Move = move, Scale = scale, Grab = grab };
         CaptureMouse();
     }
 
@@ -489,31 +581,80 @@ public sealed class ClipsPage : UserControl
         var over = TargetAt(p);
         if (over != _drag.Over)
         {
-            if (_drag.Over != null) Highlight(_drag.Over, false);
-            if (over != null) { Highlight(over, true); }
             _drag.Over = over;
+            ShowRing(over);
         }
     }
 
-    private FrameworkElement? TargetAt(Point p)
+    private bool Accepts(Target t)
     {
-        foreach (var (tile, _, _) in _dropTargets)
+        var d = _drag!;
+        if (t.Element == d.Card) return false;
+        return t.Kind switch
         {
-            if (!tile.IsVisible) continue;
-            var r = tile.TransformToAncestor(this).TransformBounds(new Rect(tile.RenderSize));
+            Kind.Clip => d.Clip != null,                                    // two clips -> new folder
+            Kind.Favorites => d.Clip != null,
+            Kind.Folder => d.Folder == null || !ClipLibrary.IsInside(t.Path!, d.Folder),
+            Kind.Back => true,
+            _ => false,
+        };
+    }
+
+    private Target? TargetAt(Point p)
+    {
+        foreach (var t in _targets)
+        {
+            if (!t.Element.IsVisible || !Accepts(t)) continue;
+            var r = Bounds(t);
             r.Inflate(6, 6);
-            if (r.Contains(p)) return tile;
+            if (r.Contains(p)) return t;
         }
         return null;
     }
 
-    private static void Highlight(FrameworkElement tile, bool on)
+    /// <summary>The picture part of a tile (or the whole back button).</summary>
+    private Rect Bounds(Target t)
     {
-        var st = (ScaleTransform)tile.RenderTransform;
-        Ui.Animate(st, ScaleTransform.ScaleXProperty, on ? 1.08 : 1, 260, Ui.Back);
-        Ui.Animate(st, ScaleTransform.ScaleYProperty, on ? 1.08 : 1, 260, Ui.Back);
-        if (((Border)tile).Child is Grid g && g.Children.OfType<Border>().FirstOrDefault(b => Equals(b.Tag, "ring")) is { } ring)
-            Ui.Animate(ring, OpacityProperty, on ? 1 : 0, 160);
+        var r = t.Element.TransformToAncestor(this).TransformBounds(new Rect(t.Element.RenderSize));
+        if (t.Kind is Kind.Clip) r.Height = TileH;
+        if (t.Kind is Kind.Folder or Kind.Favorites) { r.Y += 7; r.Height = TileH; }
+        return r;
+    }
+
+    private void ShowRing(Target? t)
+    {
+        if (t == null)
+        {
+            Ui.Animate(_dropRing, OpacityProperty, 0, 140);
+            Ui.Animate(_dropHint, OpacityProperty, 0, 140);
+            return;
+        }
+        var r = Bounds(t);
+        r.Inflate(4, 4);
+        bool wasVisible = _dropRing.Opacity > 0.05;
+        _dropRing.Width = r.Width;
+        _dropRing.Height = r.Height;
+        _dropRing.CornerRadius = new CornerRadius(t.Kind == Kind.Back ? 16 : 15);
+        if (wasVisible)
+        {
+            Ui.Animate(_dropRing, Canvas.LeftProperty, r.X, 160);
+            Ui.Animate(_dropRing, Canvas.TopProperty, r.Y, 160);
+        }
+        else { Canvas.SetLeft(_dropRing, r.X); Canvas.SetTop(_dropRing, r.Y); }
+        Ui.Animate(_dropRing, OpacityProperty, 1, 140);
+
+        _dropHintText.Text = t.Kind switch
+        {
+            Kind.Clip => "Créer un dossier",
+            Kind.Favorites => "Ajouter aux favoris",
+            Kind.Back => "Sortir du dossier",
+            _ => "Ranger ici",
+        };
+        _dropHint.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Canvas.SetLeft(_dropHint, t.Kind == Kind.Back ? r.Right + 8 : r.X + (r.Width - _dropHint.DesiredSize.Width) / 2);
+        Canvas.SetTop(_dropHint, t.Kind == Kind.Back ? r.Y + (r.Height - _dropHint.DesiredSize.Height) / 2 : r.Y + r.Height / 2 - _dropHint.DesiredSize.Height / 2);
+        Ui.Animate(_dropHint, OpacityProperty, 1, 160);
+        Ui.Pop(_dropHint, 0.85);
     }
 
     private void OnDragDrop(object sender, MouseButtonEventArgs e)
@@ -521,60 +662,64 @@ public sealed class ClipsPage : UserControl
         if (_drag == null || _dropping) return;
         e.Handled = true;
         var d = _drag;
-        var target = d.Over != null ? _dropTargets.First(t => t.tile == d.Over) : default;
-        if (d.Over == null || target.target == null) { CancelDrag(); return; }
+        if (d.Over == null) { CancelDrag(); return; }
 
         _dropping = true;
         ReleaseMouseCapture();
-        Highlight(d.Over, false);
-        // the ghost dives into the folder
-        var r = d.Over.TransformToAncestor(this).TransformBounds(new Rect(d.Over.RenderSize));
-        double tx = r.Left + 24 - d.Grab.X, ty = r.Top + r.Height / 2 - d.Grab.Y;
+        var target = d.Over;
+        ShowRing(null);
+        // the ghost dives into the target
+        var r = Bounds(target);
+        double tx = r.X + r.Width / 2 - d.Grab.X, ty = r.Y + r.Height / 2 - d.Grab.Y;
         var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
-        Ui.Animate(d.Move, TranslateTransform.XProperty, tx, 280, ease);
-        Ui.Animate(d.Move, TranslateTransform.YProperty, ty, 280, ease);
-        Ui.Animate(d.Scale, ScaleTransform.ScaleXProperty, 0.12, 280, ease);
-        Ui.Animate(d.Scale, ScaleTransform.ScaleYProperty, 0.12, 280, ease);
-        Ui.Animate(d.Ghost, OpacityProperty, 0, 280, ease, done: () =>
+        Ui.Animate(d.Move, TranslateTransform.XProperty, tx, 260, ease);
+        Ui.Animate(d.Move, TranslateTransform.YProperty, ty, 260, ease);
+        Ui.Animate(d.Scale, ScaleTransform.ScaleXProperty, 0.1, 260, ease);
+        Ui.Animate(d.Scale, ScaleTransform.ScaleYProperty, 0.1, 260, ease);
+        Ui.Animate(d.Ghost, OpacityProperty, 0, 260, ease, done: () =>
         {
             _dragLayer.Children.Remove(d.Ghost);
-            Ui.Pop(d.Over!, 1.12);
-
-            Apply(d, target.target!, target.count);
             _drag = null;
             _dropping = false;
+            Apply(d, target);
         });
     }
 
-    private void Apply(DragState d, string target, TextBlock? count)
+    private void Apply(DragState d, Target t)
     {
+        string? newFolder = null;
         try
         {
             _selfChange = true;
-            if (target == "★")
+            string? into = t.Kind switch
             {
-                if (!d.Item.IsFavorite) ClipLibrary.SetFavorite(d.Item, true);
+                Kind.Folder => t.Path,
+                Kind.Back => ParentView() ?? Root,
+                _ => null,
+            };
+            if (t.Kind == Kind.Favorites && d.Clip != null)
+            {
+                if (!d.Clip.IsFavorite) ClipLibrary.SetFavorite(d.Clip, true);
                 Ui.Animate(d.Card, OpacityProperty, 1, 200);
-                if (d.Card.RenderTransform is ScaleTransform st) Release(st);
-                if (count != null) count.Text = $"{ClipLibrary.Favorites(Root).Count} clips";
+                Ui.Pop(t.Element, 1.08);
                 return;
             }
-            if (ClipLibrary.MoveTo(d.Item, target) == null)
-            {
-                Ui.Animate(d.Card, OpacityProperty, 1, 200);
-                return;
-            }
-            if (count != null) { int n = ClipLibrary.CountIn(target); count.Text = n == 1 ? "1 clip" : $"{n} clips"; }
-            if (_view == "★") Reload(); // still a favorite, just stored elsewhere now
-            else RemoveCard(d.Item.Path);
+            if (t.Kind == Kind.Clip && d.Clip != null && t.Clip != null)
+                newFolder = ClipLibrary.GroupInNewFolder(Current, t.Clip, d.Clip);
+            else if (into != null && d.Clip != null) ClipLibrary.MoveTo(d.Clip, into);
+            else if (into != null && d.Folder != null) ClipLibrary.MoveFolder(d.Folder, into);
         }
         catch (Exception ex)
         {
-            Log.Write("Move clip: " + ex.Message);
-            Ui.Animate(d.Card, OpacityProperty, 1, 200);
-            (Window.GetWindow(this) as MainWindow)?.ShowToast("Impossible de déplacer ce clip", false);
+            Log.Write("Move: " + ex.Message);
+            (Window.GetWindow(this) as MainWindow)?.ShowToast("Impossible de déplacer cet élément", false);
         }
         finally { _selfChange = false; }
+
+        if (t.Kind == Kind.Back) Ui.Pop(_back, 1.2);
+        Reload();
+        if (newFolder != null) RenameTile(newFolder);
+        else if (t.Path != null && _cards.TryGetValue(t.Path, out var landed)) Ui.Pop(landed, 1.06);
     }
 
     private void CancelDrag()
@@ -583,21 +728,19 @@ public sealed class ClipsPage : UserControl
         if (d == null) return;
         _dropping = true;
         if (IsMouseCaptured) ReleaseMouseCapture();
-        if (d.Over != null) Highlight(d.Over, false);
+        ShowRing(null);
         // fly back to where it came from
         var home = d.Card.TransformToAncestor(this).Transform(new Point(0, 0));
-        Ui.Animate(d.Move, TranslateTransform.XProperty, home.X - 4, 300, Ui.Out);
-        Ui.Animate(d.Move, TranslateTransform.YProperty, home.Y - 2, 300, Ui.Out);
-        Ui.Animate(d.Scale, ScaleTransform.ScaleXProperty, 1.36, 300, Ui.Out);
-        Ui.Animate(d.Scale, ScaleTransform.ScaleYProperty, 1.36, 300, Ui.Out);
-        Ui.Animate(d.Ghost, OpacityProperty, 0, 300, Ui.Out, done: () =>
+        Ui.Animate(d.Move, TranslateTransform.XProperty, home.X, 280, Ui.Out);
+        Ui.Animate(d.Move, TranslateTransform.YProperty, home.Y, 280, Ui.Out);
+        Ui.Animate(d.Scale, ScaleTransform.ScaleXProperty, 1, 280, Ui.Out);
+        Ui.Animate(d.Scale, ScaleTransform.ScaleYProperty, 1, 280, Ui.Out);
+        Ui.Animate(d.Card, OpacityProperty, 1, 280, done: () =>
         {
             _dragLayer.Children.Remove(d.Ghost);
             _drag = null;
             _dropping = false;
         });
-        Ui.Animate(d.Card, OpacityProperty, 1, 260);
-        if (d.Card.RenderTransform is ScaleTransform st) Release(st);
     }
 
     // ---------------- delete ----------------
@@ -616,6 +759,7 @@ public sealed class ClipsPage : UserControl
     private void RemoveCard(string path)
     {
         if (!_cards.Remove(path, out var card)) return;
+        _targets.RemoveAll(t => t.Element == card);
         var st = new ScaleTransform(1, 1);
         card.RenderTransformOrigin = new Point(0.5, 0.5);
         card.RenderTransform = st;
@@ -627,12 +771,5 @@ public sealed class ClipsPage : UserControl
             _grid.Children.Remove(card);
             UpdateCount();
         });
-    }
-
-    private void OpenFolder()
-    {
-        string dir = _view is null or "★" ? Root : _view;
-        Directory.CreateDirectory(dir);
-        Process.Start("explorer.exe", $"\"{dir}\"");
     }
 }
