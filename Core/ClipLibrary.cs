@@ -157,7 +157,7 @@ public static class ClipLibrary
         Directory.CreateDirectory(into);
         string to = Unique(into, System.IO.Path.GetFileName(folder.TrimEnd('\\', '/')), "");
         Directory.Move(folder, to);
-        RemapFavs(folder, to);
+        RemapFavs(folder, to); RemapStyles(folder, to);
         Changed?.Invoke();
         return to;
     }
@@ -221,6 +221,67 @@ public static class ClipLibrary
         SaveFavs();
         item.IsFavorite = on;
         Changed?.Invoke();
+    }
+
+    // ---------------- folder look (color + icon), kept in %APPDATA%\Clipr\folders.json ----------------
+
+    public sealed class FolderStyle
+    {
+        public string Color { get; set; } = "Jaune";
+        public string Icon { get; set; } = "";
+    }
+
+    private static readonly string StyleFile = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Clipr", "folders.json");
+    private static Dictionary<string, FolderStyle>? _styles;
+
+    private static Dictionary<string, FolderStyle> Styles
+    {
+        get
+        {
+            if (_styles != null) return _styles;
+            _styles = new Dictionary<string, FolderStyle>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (File.Exists(StyleFile))
+                    foreach (var kv in System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, FolderStyle>>(File.ReadAllText(StyleFile)) ?? new())
+                        _styles[kv.Key] = kv.Value;
+            }
+            catch (Exception ex) { Log.Write("Folder styles: " + ex.Message); }
+            return _styles;
+        }
+    }
+
+    private static void SaveStyles()
+    {
+        try
+        {
+            foreach (var k in Styles.Keys.Where(k => !Directory.Exists(k)).ToList()) Styles.Remove(k);
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(StyleFile)!);
+            File.WriteAllText(StyleFile, System.Text.Json.JsonSerializer.Serialize(Styles));
+        }
+        catch (Exception ex) { Log.Write("Folder styles save: " + ex.Message); }
+    }
+
+    public static FolderStyle StyleOf(string folder) => Styles.TryGetValue(folder.TrimEnd('\\', '/'), out var st) ? st : new FolderStyle();
+
+    public static void SetStyle(string folder, string? color = null, string? icon = null)
+    {
+        var key = folder.TrimEnd('\\', '/');
+        var st = StyleOf(key);
+        var copy = new FolderStyle { Color = color ?? st.Color, Icon = icon ?? st.Icon };
+        Styles[key] = copy;
+        SaveStyles();
+    }
+
+    /// <summary>Styles follow a folder that moved or was renamed (and its sub-folders).</summary>
+    private static void RemapStyles(string from, string to)
+    {
+        from = from.TrimEnd('\\', '/'); to = to.TrimEnd('\\', '/');
+        var moved = Styles.Keys.Where(k => k.Equals(from, StringComparison.OrdinalIgnoreCase) ||
+                                           k.StartsWith(from + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).ToList();
+        foreach (var k in moved) { var v = Styles[k]; Styles.Remove(k); Styles[to + k[from.Length..]] = v; }
+        if (moved.Count > 0) SaveStyles();
     }
 
     // ---------------- rename / move / folders ----------------
@@ -297,7 +358,7 @@ public static class ClipLibrary
         if (clean.Length == 0 || clean == System.IO.Path.GetFileName(folder)) return null;
         string to = Unique(System.IO.Path.GetDirectoryName(folder)!, clean, "");
         Directory.Move(folder, to);
-        RemapFavs(folder, to);
+        RemapFavs(folder, to); RemapStyles(folder, to);
         Changed?.Invoke();
         return to;
     }
@@ -312,7 +373,7 @@ public static class ClipLibrary
         {
             string to = Unique(parent, System.IO.Path.GetFileName(d), "");
             Directory.Move(d, to);
-            RemapFavs(d, to);
+            RemapFavs(d, to); RemapStyles(d, to);
         }
         try { Directory.Delete(folder, false); }
         catch { Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(folder, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); }

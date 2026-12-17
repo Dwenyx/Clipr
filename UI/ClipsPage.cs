@@ -155,7 +155,7 @@ public static class ClipCard
         var b = new Border
         {
             Width = 30, Height = 30, CornerRadius = new CornerRadius(8), Margin = new Thickness(6, 0, 0, 0),
-            Background = new SolidColorBrush(Color.FromArgb(190, 14, 14, 18)), ToolTip = tip, Cursor = Cursors.Hand,
+            Background = new SolidColorBrush(Color.FromArgb(190, 14, 14, 18)), ToolTip = tip, Cursor = Cursors.Hand, Tag = "nodrag",
             Child = Ui.Icon(icon, 15, Brushes.White, 1.7),
         };
         b.MouseEnter += (_, _) => b.Background = new SolidColorBrush(Color.FromArgb(235, 40, 40, 50));

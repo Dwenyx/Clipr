@@ -20,6 +20,7 @@ public sealed class HomePage : UserControl
     private const string CheckIcon = "M6,12.5 L10,16.5 L18,8";
     private const string PauseIcon = "M9,6 L9,18 M15,6 L15,18";
     private const string PlayIcon = "M8,5.5 L18,12 L8,18.5 Z";
+    private const string RetryIcon = "M19,12 A7,7 0 1 1 16.5,6.6 M17,3 L17,7 L13,7";
     private static readonly int[] Durations = { 15, 30, 60, 120, 300 };
 
     private readonly ClipService _svc;
@@ -58,7 +59,11 @@ public sealed class HomePage : UserControl
         _progress.Foreground = Ui.Brush("Accent");
         _progress.Background = Ui.Brush("Surface3");
         statusText.Children.Add(_progress);
-        _pause = Ui.IconButton(PauseIcon, "Pause", () => _svc.SetPaused(_svc.State != CaptureState.Paused));
+        _pause = Ui.IconButton(PauseIcon, "Pause", () =>
+        {
+            if (_svc.State == CaptureState.Error) _svc.RetryNow();
+            else _svc.SetPaused(_svc.State != CaptureState.Paused);
+        });
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 22) };
         DockPanel.SetDock(_pause, Dock.Right);
         header.Children.Add(_pause);
@@ -333,7 +338,7 @@ public sealed class HomePage : UserControl
                 CaptureState.Paused => ("En pause", "Rien n'est gardé en mémoire. Reprends quand tu veux."),
                 CaptureState.Downloading => ("Presque prêt…", _svc.StatusDetail),
                 CaptureState.Detecting => ("Presque prêt…", _svc.StatusDetail),
-                CaptureState.Error => ("Petit souci", _svc.StatusDetail + " Essaie Pause puis Reprendre."),
+                CaptureState.Error => ("Petit souci", _svc.StatusDetail + " Tu peux aussi cliquer sur Relancer."),
                 _ => ("Démarrage…", "Clipr se prépare."),
             };
         _progress.Visibility = _svc.State == CaptureState.Downloading ? Visibility.Visible : Visibility.Collapsed;
@@ -342,8 +347,9 @@ public sealed class HomePage : UserControl
         if ((rec || recFree) && Ui.AnimationsEnabled) StartPulse(); else StopPulse();
 
         bool paused = _svc.State == CaptureState.Paused;
-        _pause.Visibility = (rec || paused) && !recFree ? Visibility.Visible : Visibility.Collapsed;
-        SetIconButton(_pause, paused ? PlayIcon : PauseIcon, paused ? "Reprendre" : "Pause");
+        bool error = _svc.State == CaptureState.Error;
+        _pause.Visibility = (rec || paused || error) && !recFree ? Visibility.Visible : Visibility.Collapsed;
+        SetIconButton(_pause, error ? RetryIcon : paused ? PlayIcon : PauseIcon, error ? "Relancer" : paused ? "Reprendre" : "Pause");
 
         // clip
         _durationChip.Text = DurationText(s.ClipSeconds);

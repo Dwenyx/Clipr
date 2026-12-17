@@ -10,7 +10,7 @@
     <ApplicationIcon>Assets\Clipr.ico</ApplicationIcon>
     <AssemblyName>Clipr</AssemblyName>
     <RootNamespace>Clipr</RootNamespace>
-    <Version>0.8.1</Version>
+    <Version>0.8.2</Version>
     <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>

@@ -102,11 +102,16 @@ public sealed class ClipService : IDisposable
             _buffer = new ReplayBuffer(_ffmpeg, Settings);
             _buffer.Failed += msg => _ui.BeginInvoke(() =>
             {
-                SetState(CaptureState.Error, "La capture s'est arrêtée.");
-                RaiseError(msg);
+                SetState(CaptureState.Error, "La capture s'est arrêtée, Clipr réessaie tout seul.");
+                // tell the user once, then keep trying quietly (lock screen, driver reset, game in exclusive mode…)
+                if (!_retrying) RaiseError(msg);
+                ScheduleRetry();
             });
             _buffer.Start();
             SetState(CaptureState.Recording, "");
+            _retryTimer?.Stop();
+            var started = _buffer;
+            Task.Delay(60000).ContinueWith(_ => _ui.BeginInvoke(() => { if (_buffer == started && State == CaptureState.Recording) _retrying = false; }));
         }
         catch (Exception ex)
         {
@@ -114,6 +119,40 @@ public sealed class ClipService : IDisposable
             SetState(CaptureState.Error, "La capture n'a pas pu démarrer.");
             RaiseError("La capture n'a pas pu démarrer : " + ex.Message);
         }
+    }
+
+    private bool _retrying;
+    private DispatcherTimer? _retryTimer;
+    private bool _systemHooks;
+
+    /// <summary>Retries the capture every 10 s while it is broken, and right away when the screen comes back.</summary>
+    private void ScheduleRetry()
+    {
+        _retrying = true;
+        if (!_systemHooks)
+        {
+            _systemHooks = true;
+            Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) =>
+            {
+                if (e.Reason is Microsoft.Win32.SessionSwitchReason.SessionUnlock or Microsoft.Win32.SessionSwitchReason.ConsoleConnect)
+                    _ui.BeginInvoke(RetryNow);
+            };
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => _ui.BeginInvoke(RetryNow);
+            Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) =>
+            {
+                if (e.Mode == Microsoft.Win32.PowerModes.Resume) _ui.BeginInvoke(RetryNow);
+            };
+        }
+        _retryTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(10), DispatcherPriority.Background, (_, _) => RetryNow(), _ui);
+        _retryTimer.Start();
+    }
+
+    /// <summary>Restarts a broken capture (button on the home page, timer, screen unlocked…).</summary>
+    public void RetryNow()
+    {
+        if (State != CaptureState.Error || !_ready) { _retryTimer?.Stop(); return; }
+        Log.Write("Retrying capture");
+        StartCapture(playSound: false);
     }
 
     private void StopCapture()
