@@ -128,12 +128,14 @@ public sealed class ClipService : IDisposable
         if (paused)
         {
             StopCapture();
+            Sounds.Play(Sfx.Pause);
             SetState(CaptureState.Paused, "");
            
         }
         else
         {
             SetState(CaptureState.Starting, "");
+            Sounds.Play(Sfx.Resume);
             StartCapture(playSound: true);
         }
     }

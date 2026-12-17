@@ -37,9 +37,14 @@ public sealed class ClipsPage : UserControl
     private readonly Dictionary<string, Border> _cards = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(FrameworkElement tile, string? target, TextBlock? count)> _dropTargets = new();
 
-    public ClipsPage(ClipService svc)
+    /// <summary>true = the "Captures" page: screenshots only, no folders.</summary>
+    private readonly bool _shots;
+
+    public ClipsPage(ClipService svc, bool shots = false)
     {
         _svc = svc;
+        _shots = shots;
+        if (shots) _title.Text = "Captures";
 
         // ---- header ----
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 18) };
@@ -70,8 +75,11 @@ public sealed class ClipsPage : UserControl
         var stripTitle = Ui.Text("DOSSIERS ET FAVORIS", "H2");
         stripTitle.Margin = new Thickness(2, 0, 0, 8);
         stripTitle.ToolTip = "Reste appuyé sur un clip, puis glisse-le sur un dossier pour le ranger.";
-        list.Children.Add(stripTitle);
-        list.Children.Add(_strip);
+        if (!shots)
+        {
+            list.Children.Add(stripTitle);
+            list.Children.Add(_strip);
+        }
         var body = new Grid();
         body.Children.Add(_grid);
         body.Children.Add(_empty);
@@ -150,14 +158,16 @@ public sealed class ClipsPage : UserControl
         _dirty = false;
         if (_view != null && _view != "★" && !Directory.Exists(_view)) _view = null;
 
-        List<ClipItem> clips = _view switch
-        {
-            null => ClipLibrary.List(Root),
-            "★" => ClipLibrary.Favorites(Root),
-            _ => ClipLibrary.List(_view),
-        };
+        List<ClipItem> clips = _shots
+            ? ClipLibrary.ListAll(Root).Where(c => c.IsImage).ToList()
+            : (_view switch
+            {
+                null => ClipLibrary.List(Root),
+                "★" => ClipLibrary.Favorites(Root),
+                _ => ClipLibrary.List(_view),
+            }).Where(c => !c.IsImage).ToList();
 
-        _title.Text = _view switch { null => "Mes clips", "★" => "Favoris", _ => System.IO.Path.GetFileName(_view) };
+        _title.Text = _shots ? "Captures" : _view switch { null => "Mes clips", "★" => "Favoris", _ => System.IO.Path.GetFileName(_view) };
         BuildFolderTools();
         BuildStrip();
 
@@ -169,7 +179,7 @@ public sealed class ClipsPage : UserControl
             var card = ClipCard.Build(c, small: false, onDelete: Delete);
             card.Margin = new Thickness(0, 0, 18, 22);
             _cards[c.Path] = card;
-            HookLongPress(card, c);
+            if (!_shots) HookLongPress(card, c);
             _grid.Children.Add(card);
             Ui.Enter(card, Math.Min(i++, 16) * 35, 18, 380);
             _ = ClipLibrary.LoadAsync(c, _svc.FfmpegPath);
@@ -187,7 +197,9 @@ public sealed class ClipsPage : UserControl
         if (shots > 0) parts.Add(shots == 1 ? "1 capture" : $"{shots} captures");
         _count.Text = n == 0 ? "Rien pour le moment" : string.Join(" · ", parts);
         _empty.Visibility = n == 0 ? Visibility.Visible : Visibility.Collapsed;
-        (_emptyTitle.Text, _emptyText.Text) = _view switch
+        (_emptyTitle.Text, _emptyText.Text) = _shots
+            ? ("Aucune capture pour l'instant", $"Appuie sur {Settings.HotkeyToText(_svc.Settings.ShotHotkey)} pour prendre une capture d'écran.")
+            : _view switch
         {
             null => ("Aucun clip pour l'instant", $"Lance un jeu et appuie sur {Ui.HotkeyText(_svc.Settings)}, ou {Ui.RecordHotkeyText(_svc.Settings)} pour un enregistrement libre."),
             "★" => ("Pas encore de favoris", "Clique sur l'étoile d'un clip pour le retrouver ici."),
@@ -200,7 +212,7 @@ public sealed class ClipsPage : UserControl
     private void BuildFolderTools()
     {
         _folderTools.Children.Clear();
-        if (_view == null || _view == "★") return;
+        if (_shots || _view == null || _view == "★") return;
         string folder = _view;
         var rename = Ui.IconButton("M4,20 L8,19 L19,8 L16,5 L5,16 Z M14,7 L17,10", "Renommer le dossier", () => RenameFolderInline(folder));
         rename.Margin = new Thickness(8, 0, 0, 0);
@@ -384,6 +396,8 @@ public sealed class ClipsPage : UserControl
     private bool _dropping;
     private System.Windows.Threading.DispatcherTimer? _hold;
 
+    private const int HoldMs = 200;
+
     private void HookLongPress(Border card, ClipItem item)
     {
         Point start = default;
@@ -395,10 +409,10 @@ public sealed class ClipsPage : UserControl
             card.RenderTransformOrigin = new Point(0.5, 0.5);
             card.RenderTransform = press;
             // slow squeeze while holding: tells you something is about to happen
-            Ui.Animate(press, ScaleTransform.ScaleXProperty, 0.96, 380);
-            Ui.Animate(press, ScaleTransform.ScaleYProperty, 0.96, 380);
+            Ui.Animate(press, ScaleTransform.ScaleXProperty, 0.96, HoldMs);
+            Ui.Animate(press, ScaleTransform.ScaleYProperty, 0.96, HoldMs);
             _hold?.Stop();
-            _hold = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(380) };
+            _hold = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(HoldMs) };
             _hold.Tick += (_, _) =>
             {
                 _hold?.Stop();
@@ -412,7 +426,13 @@ public sealed class ClipsPage : UserControl
         {
             if (_hold == null || _drag != null) return;
             var p = e.GetPosition(this);
-            if (Math.Abs(p.X - start.X) + Math.Abs(p.Y - start.Y) > 8) { _hold.Stop(); _hold = null; Release(press); }
+            // moving while the button is down picks the clip up right away (no need to wait)
+            if (Math.Abs(p.X - start.X) + Math.Abs(p.Y - start.Y) > 6)
+            {
+                _hold.Stop(); _hold = null;
+                if (e.LeftButton == MouseButtonState.Pressed) StartDrag(card, item, p);
+                else Release(press);
+            }
         };
         card.PreviewMouseLeftButtonUp += (_, _) =>
         {

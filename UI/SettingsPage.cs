@@ -116,12 +116,8 @@ public sealed class SettingsPage : UserControl
 
         // --- Sounds ---
         var snd = Section(root, "SONS");
-        Row(snd, IcCheck, "Sons", "Seulement pour un clip, une capture, le début et la fin d'un enregistrement.",
+        Row(snd, IcCheck, "Sons", "Pour un clip, une capture, le début et la fin d'un enregistrement, la pause et la reprise.",
             Switch(_s.PlaySound, v => Change(s => s.PlaySound = v)));
-        var packs = Sounds.Styles;
-        var pack = new Segmented(packs, Math.Max(0, Array.IndexOf(packs, _s.SoundPack)));
-        pack.SelectionChanged += i => { Change(s => s.SoundPack = packs[i]); PlayDemo(); };
-        Row(snd, IcWave, "Style", "Choisis-en un pour l'écouter.", pack);
         var vol = new VolumeSlider(_s.SoundVolume);
         vol.Committed += v => { Change(s => s.SoundVolume = v); Sounds.Play(Sfx.Clip); };
         Row(snd, IcSpeaker, "Volume", null, vol, last: true);
@@ -184,28 +180,6 @@ public sealed class SettingsPage : UserControl
         _s = _svc.Settings.Clone();
         _dur.SetSelected(Math.Max(0, Array.IndexOf(Durations, _s.ClipSeconds)));
         UpdateQualityInfo();
-    }
-
-    /// <summary>Plays the style's sounds one after the other: clip, start, stop, screenshot.</summary>
-    private System.Windows.Threading.DispatcherTimer? _demo;
-    private void PlayDemo()
-    {
-        _demo?.Stop();
-        var order = new[] { Sfx.Clip, Sfx.RecStart, Sfx.RecStop, Sfx.Shot };
-        int i = 0;
-        bool was = Sounds.SaveEnabled;
-        Sounds.SaveEnabled = true;
-        Sounds.Play(order[i++]);
-        _demo = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(650) };
-        _demo.Tick += (_, _) =>
-        {
-            Sounds.Play(order[i++]);
-            if (i < order.Length) return;
-            _demo!.Stop();
-            Sounds.SaveEnabled = _svc.Settings.PlaySound;
-        };
-        _demo.Start();
-        if (!was) Sounds.SaveEnabled = true;
     }
 
     private void Change(Action<Settings> edit)

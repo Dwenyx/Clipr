@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private ClipsPage? _clips;
     private SettingsPage? _settings;
     private AboutPage? _about;
+    private ClipsPage? _shots;
     private int _current = -1;
     private Storyboard? _chipPulse;
 
@@ -27,7 +28,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         LogoHost.Content = Ui.Logo(26, animate: true);
         _recTimer.Tick += (_, _) => UpdateChip();
-        _nav = new[] { NavHome, NavClips, NavSettings, NavAbout };
+        _nav = new[] { NavHome, NavClips, NavShots, NavSettings, NavAbout };
         for (int i = 0; i < _nav.Length; i++)
         {
             int index = i;
@@ -46,7 +47,7 @@ public partial class MainWindow : Window
             MaxButton.ToolTip = max ? "Restaurer" : "Agrandir";
         };
         // icons as real geometries (a string in Tag is not converted by every binding)
-        foreach (var nav in new[] { NavHome, NavClips, NavSettings, NavAbout })
+        foreach (var nav in _nav)
             if (nav.Tag is string data) nav.Tag = Geometry.Parse(data);
         CloseButton.Click += (_, _) => Close();
         SourceInitialized += (_, _) => StyleWindowFrame();
@@ -69,6 +70,7 @@ public partial class MainWindow : Window
             _svc.ErrorRaised -= OnError;
             _home?.Detach();
             _clips?.Detach();
+            _shots?.Detach();
             _settings?.Detach();
         };
 
@@ -83,6 +85,7 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () =>
             {
                 _clips ??= new ClipsPage(_svc);
+                _shots ??= new ClipsPage(_svc, shots: true);
                 _settings ??= new SettingsPage(_svc);
                 _about ??= new AboutPage(_svc);
             });
@@ -183,7 +186,8 @@ public partial class MainWindow : Window
         {
             0 => _home ??= new HomePage(_svc, i => ShowPage(i)),
             1 => _clips ??= new ClipsPage(_svc),
-            2 => _settings ??= new SettingsPage(_svc),
+            2 => _shots ??= new ClipsPage(_svc, shots: true),
+            3 => _settings ??= new SettingsPage(_svc),
             _ => _about ??= new AboutPage(_svc),
         };
         _preview?.Close();
@@ -197,9 +201,9 @@ public partial class MainWindow : Window
     {
         NavLabelText.Text = _nav[index].Content as string ?? "";
         // align with the hovered icon
-        var p = _nav[index].TranslatePoint(new Point(0, 24), Root);
-        NavLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        NavLabel.Margin = new Thickness(-4, p.Y - NavLabel.DesiredSize.Height / 2, 0, 0);
+        // the label has a fixed height (30), so its middle is simply 15 px under its top
+        var center = _nav[index].TranslatePoint(new Point(0, _nav[index].ActualHeight / 2), Root);
+        NavLabel.Margin = new Thickness(-4, Math.Round(center.Y - 15), 0, 0);
         Ui.Animate(NavLabel, OpacityProperty, 1, 160, Ui.Out, 0);
         Ui.Animate(NavLabelMove, TranslateTransform.XProperty, 0, 300, Ui.Back);
     }

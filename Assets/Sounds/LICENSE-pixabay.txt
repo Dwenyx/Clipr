@@ -1,0 +1,10 @@
+clip.wav, rec_start.wav, rec_stop.wav, pause.wav, resume.wav, shot.wav
+Source : Pixabay (https://pixabay.com), Pixabay Content License (https://pixabay.com/service/license-summary/).
+Free use, attribution not required, modification allowed. They must not be redistributed as standalone files.
+Here they are trimmed, converted to WAV and embedded in the app.
+- rec_stop  : "handy mitteilung 2" (473883)
+- rec_start : "menu beep short tone" by liecio (533784)
+- pause     : "click buttons ui menu sounds effects button 6" by skyscraper_seven (203600)
+- resume    : "click buttons ui menu sounds effects button 7" by skyscraper_seven (203601)
+- shot      : "camera" by irinairinafomicheva (13695)
+- clip      : "ui sound" by arnav_geddada (374228)

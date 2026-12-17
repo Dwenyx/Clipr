@@ -51,7 +51,6 @@ public sealed class Settings
                     s.SettingsVersion = 2;
                     try { s.Save(); } catch { }
                 }
-                if (!Sounds.Styles.Contains(s.SoundPack)) s.SoundPack = s.SoundPack == "Mécanique" ? "Clair" : "Doux";
                 if (s.Fps is not (30 or 60 or 120 or 144)) s.Fps = 60;
                 return s;
             }

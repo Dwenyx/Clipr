@@ -19,8 +19,9 @@ Pour désinstaller : Paramètres Windows → Applications → Clipr → Désinst
 ## L'app
 
 - **Accueil** : trois grandes tuiles à cliquer, Clip (durée réglable dans le coin), Enregistrer / Arrêter (chrono) et Capture d'écran, chacune avec son raccourci. Derniers clips en dessous.
-- **Mes clips** : galerie des clips et captures, favoris et dossiers (reste appuyé sur un clip puis glisse-le sur un dossier). Une confirmation est demandée avant toute suppression (corbeille Windows).
-- **Paramètres** : couleur d'accent (rouge par défaut, 9 choix), 6 fonds teintés (Noir, Graphite, Minuit, Prune, Forêt, Bordeaux) qui changent en direct, animations on/off, durée du clip, 30/60/120/144 im/s, qualité avec débit et taille estimée, écran, son du PC, trois raccourcis, emplacement des vidéos, sons (style Doux, Clair ou Rétro, volume ; uniquement pour un clip, une capture et le début / la fin d'un enregistrement), notification à l'écran, lancement avec Windows. Tout s'applique tout de suite.
+- **Captures** : page à part pour les captures d'écran (PNG).
+- **Mes clips** : galerie des vidéos, favoris et dossiers (reste appuyé sur un clip puis glisse-le sur un dossier). Une confirmation est demandée avant toute suppression (corbeille Windows).
+- **Paramètres** : couleur d'accent (rouge par défaut, 9 choix), 6 fonds teintés (Noir, Graphite, Minuit, Prune, Forêt, Bordeaux) qui changent en direct, animations on/off, durée du clip, 30/60/120/144 im/s, qualité avec débit et taille estimée, écran, son du PC, trois raccourcis, emplacement des vidéos, sons (volume ; uniquement pour un clip, une capture, le début / la fin d'un enregistrement, la pause et la reprise), notification à l'écran, lancement avec Windows. Tout s'applique tout de suite.
 - Fermer la fenêtre ne coupe pas Clipr : il continue près de l'horloge (clic sur l'icône pour rouvrir, clic droit pour le menu).
 - Quand un clip est sauvé en jeu, une petite carte apparaît en bas à droite avec un son (désactivables).
 

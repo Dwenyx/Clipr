@@ -3,7 +3,7 @@ using System.Media;
 namespace Clipr;
 
 /// <summary>Only meaningful moments make a sound: a clip, a recording starting / stopping, a screenshot.</summary>
-public enum Sfx { Clip, RecStart, RecStop, Shot, Done, Error }
+public enum Sfx { Clip, RecStart, RecStop, Pause, Resume, Shot, Done, Error }
 
 /// <summary>
 /// Interface sounds from Kenney's "Interface Sounds" and "UI Audio" packs (CC0, kenney.nl).
@@ -14,7 +14,6 @@ public static class Sounds
     private static readonly Dictionary<Sfx, SoundPlayer> Cache = new();
     private static readonly object Gate = new();
     private static int _volume = 60;
-    private static string _pack = "Doux";
 
     public static bool SaveEnabled { get; set; } = true;
 
@@ -23,27 +22,23 @@ public static class Sounds
         SaveEnabled = s.PlaySound;
         lock (Gate)
         {
-            if (s.SoundVolume != _volume || s.SoundPack != _pack) Cache.Clear();
+            if (s.SoundVolume != _volume) Cache.Clear();
             _volume = s.SoundVolume;
-            _pack = s.SoundPack;
         }
     }
 
-    public static readonly string[] Styles = { "Doux", "Clair", "Rétro" };
-
-    private static string ResourceName(Sfx s)
+    /// <summary>Sounds chosen by the user (Pixabay, Pixabay Content License).</summary>
+    private static string ResourceName(Sfx s) => s switch
     {
-        string style = _pack switch { "Clair" => "clair", "Rétro" => "retro", _ => "doux" };
-        return s switch
-        {
-            Sfx.Clip => $"Clipr.Sounds.{style}_clip.wav",
-            Sfx.RecStart => $"Clipr.Sounds.{style}_rec_start.wav",
-            Sfx.RecStop => $"Clipr.Sounds.{style}_rec_stop.wav",
-            Sfx.Shot => $"Clipr.Sounds.{style}_shot.wav",
-            Sfx.Done => "Clipr.Sounds.done.wav",
-            _ => "Clipr.Sounds.error.wav",
-        };
-    }
+        Sfx.Clip => "Clipr.Sounds.clip.wav",
+        Sfx.RecStart => "Clipr.Sounds.rec_start.wav",
+        Sfx.RecStop => "Clipr.Sounds.rec_stop.wav",
+        Sfx.Pause => "Clipr.Sounds.pause.wav",
+        Sfx.Resume => "Clipr.Sounds.resume.wav",
+        Sfx.Shot => "Clipr.Sounds.shot.wav",
+        Sfx.Done => "Clipr.Sounds.done.wav",
+        _ => "Clipr.Sounds.error.wav",
+    };
 
     public static void Play(Sfx s)
     {
