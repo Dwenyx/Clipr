@@ -33,6 +33,46 @@ public sealed class ReplayBuffer : IDisposable
         _ffmpeg = ffmpeg;
         _s = settings;
         _restartTimer = new System.Threading.Timer(_ => SafeStart(), null, Timeout.Infinite, Timeout.Infinite);
+        _watchdog = new System.Threading.Timer(_ => Watch(), null, 5000, 5000);
+    }
+
+    private readonly System.Threading.Timer _watchdog;
+    private string? _defaultOutput;
+
+    /// <summary>
+    /// ffmpeg can stay alive but stop writing (screen or audio device lost): then no clip and no recording
+    /// can be made. If no new piece appeared for a while, or the default sound output changed, start again.
+    /// </summary>
+    private void Watch()
+    {
+        try
+        {
+            var p = _proc;
+            if (_stopping || p == null || p.HasExited || (DateTime.UtcNow - _startedAt).TotalSeconds < 20) return;
+            var last = File.Exists(ListPath) ? File.GetLastWriteTimeUtc(ListPath) : _startedAt;
+            if (last < _startedAt) last = _startedAt;
+            string? reason = null;
+            if ((DateTime.UtcNow - last).TotalSeconds > 12) reason = "plus rien n'est écrit depuis " + (int)(DateTime.UtcNow - last).TotalSeconds + " s";
+            else if (_s.HasAudio && string.IsNullOrEmpty(_s.OutputDevice))
+            {
+                string now = DefaultOutputId();
+                if (_defaultOutput != null && now != _defaultOutput) reason = "la sortie audio par défaut a changé";
+            }
+            if (reason == null) return;
+            Log.Write("Watchdog: " + reason + ", la capture redémarre.");
+            try { p.Kill(true); } catch { } // OnExited restarts it
+        }
+        catch (Exception ex) { Log.Write("Watchdog: " + ex.Message); }
+    }
+
+    private static string DefaultOutputId()
+    {
+        try
+        {
+            using var en = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+            return en.GetDefaultAudioEndpoint(NAudio.CoreAudioApi.DataFlow.Render, NAudio.CoreAudioApi.Role.Multimedia).ID;
+        }
+        catch { return ""; }
     }
 
     /// <summary>Typical and maximum video bitrate (kbit/s) and quality target for a quality / frame rate.</summary>
@@ -166,9 +206,12 @@ public sealed class ReplayBuffer : IDisposable
         p.Start();
         Job.Add(p);
         p.BeginErrorReadLine();
-        try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
+        // above normal: a game hogging the CPU must not starve the capture (that gave 5 fps videos);
+        // the heavy work (capture and encoding) runs on the GPU, so this costs the game nothing
+        try { p.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
         _proc = p;
         _startedAt = DateTime.UtcNow;
+        _defaultOutput = _s.HasAudio && string.IsNullOrEmpty(_s.OutputDevice) ? DefaultOutputId() : null;
     }
 
     private void SafeStart()
@@ -362,7 +405,7 @@ public sealed class ReplayBuffer : IDisposable
                 File.Copy(current, Path.Combine(rec.Dir, $"rec_{rec.Count++:00000}.ts"), true);
         }
         var pieces = Directory.GetFiles(rec.Dir, "rec_*.ts").OrderBy(f => f, StringComparer.Ordinal).ToList();
-        if (pieces.Count == 0) throw new InvalidOperationException("L'enregistrement est vide.");
+        if (pieces.Count == 0) throw new InvalidOperationException("L'enregistrement est vide : la capture était bloquée. Elle redémarre, réessaie dans quelques secondes.");
         string outPath = Join(pieces, "Enregistrement");
         try { Directory.Delete(rec.Dir, true); } catch { }
         return outPath;
@@ -375,5 +418,6 @@ public sealed class ReplayBuffer : IDisposable
     {
         Stop();
         _restartTimer.Dispose();
+        _watchdog.Dispose();
     }
 }

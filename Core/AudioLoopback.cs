@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.IO.Pipes;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -26,8 +25,11 @@ public sealed class AudioLoopback : IDisposable
     private readonly WaveFormat _in;
     private readonly int _channels;
     private readonly NamedPipeServerStream _pipe;
-    private readonly BlockingCollection<byte[]> _queue = new(boundedCapacity: 512);
     private readonly Thread _writer;
+    // mixed samples waiting for the writer (about 2 s of room)
+    private readonly float[] _ring;
+    private int _ringRead, _ringCount;
+    private readonly object _ringGate = new();
     private volatile bool _connected;
     private float[] _mix = Array.Empty<float>(), _micRead = Array.Empty<float>();
 
@@ -48,6 +50,7 @@ public sealed class AudioLoopback : IDisposable
         _in = _capture.WaveFormat;
         _channels = _in.Channels;
         FfmpegInputFormat = $"-f f32le -ar {_in.SampleRate} -ac {_channels}";
+        _ring = new float[_in.SampleRate * _channels * 2];
 
         if (micDevice != null)
         {
@@ -80,9 +83,16 @@ public sealed class AudioLoopback : IDisposable
         _capture.DataAvailable += (_, e) =>
         {
             if (!_connected || e.BytesRecorded == 0) return;
-            var chunk = Mix(e.Buffer, e.BytesRecorded);
-            try { _queue.TryAdd(chunk); } // drop rather than block the audio thread if ffmpeg stalls
-            catch (InvalidOperationException) { } // already disposed
+            int n = Mix(e.Buffer, e.BytesRecorded);
+            lock (_ringGate)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    if (_ringCount == _ring.Length) { _ringRead = (_ringRead + 1) % _ring.Length; _ringCount--; } // full: drop oldest
+                    _ring[(_ringRead + _ringCount) % _ring.Length] = _mix[i];
+                    _ringCount++;
+                }
+            }
         };
 
         _silence = new WasapiOut(output, AudioClientShareMode.Shared, false, 200);
@@ -92,7 +102,7 @@ public sealed class AudioLoopback : IDisposable
     }
 
     /// <summary>PC sound × gain + mic × gain, as float samples.</summary>
-    private byte[] Mix(byte[] buffer, int bytes)
+    private int Mix(byte[] buffer, int bytes)
     {
         int frames = bytes / _in.BlockAlign;
         int n = frames * _channels;
@@ -106,10 +116,8 @@ public sealed class AudioLoopback : IDisposable
             float mg = MicGain;
             for (int i = 0; i < got; i++) _mix[i] += _micRead[i] * mg;
         }
-        var outBytes = new byte[n * 4];
         for (int i = 0; i < n; i++) _mix[i] = Math.Clamp(_mix[i], -1f, 1f);
-        Buffer.BlockCopy(_mix, 0, outBytes, 0, n * 4);
-        return outBytes;
+        return n;
     }
 
     /// <summary>Call before launching ffmpeg; data flows once ffmpeg opens the pipe.</summary>
@@ -121,14 +129,48 @@ public sealed class AudioLoopback : IDisposable
         _writer.Start();
     }
 
+    /// <summary>
+    /// Feeds ffmpeg on a steady clock: if Windows stops delivering sound for a moment (device switched,
+    /// driver hiccup, headset unplugged), silence is sent instead, so ffmpeg never waits for audio. Waiting
+    /// on audio made the video stutter (duplicated frames) and could stop the recording altogether.
+    /// </summary>
     private void WriteLoop()
     {
         try
         {
             _pipe.WaitForConnection();
             _connected = true;
-            foreach (var chunk in _queue.GetConsumingEnumerable())
-                _pipe.Write(chunk, 0, chunk.Length);
+            int rate = _in.SampleRate, ch = _channels;
+            long lag = rate / 20; // stay 50 ms behind the capture to absorb its jitter
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            long sent = 0; // frames
+            var frame = new float[rate * ch / 2];
+            var bytes = new byte[frame.Length * 4];
+            while (_disposed == 0)
+            {
+                Thread.Sleep(10);
+                long due = (long)(clock.Elapsed.TotalSeconds * rate) - lag - sent;
+                while (due > 0 && _disposed == 0)
+                {
+                    int frames = (int)Math.Min(due, frame.Length / ch);
+                    int n = frames * ch, got;
+                    lock (_ringGate)
+                    {
+                        // too far ahead (capture burst): skip the excess to keep in sync
+                        int maxKeep = (int)(rate * ch * 0.25) + n;
+                        if (_ringCount > maxKeep) { int drop = _ringCount - maxKeep; _ringRead = (_ringRead + drop) % _ring.Length; _ringCount -= drop; }
+                        got = Math.Min(n, _ringCount - _ringCount % ch);
+                        for (int i = 0; i < got; i++) frame[i] = _ring[(_ringRead + i) % _ring.Length];
+                        _ringRead = (_ringRead + got) % _ring.Length;
+                        _ringCount -= got;
+                    }
+                    if (got < n) Array.Clear(frame, got, n - got);
+                    Buffer.BlockCopy(frame, 0, bytes, 0, n * 4);
+                    _pipe.Write(bytes, 0, n * 4);
+                    sent += frames;
+                    due -= frames;
+                }
+            }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
         {
@@ -142,7 +184,6 @@ public sealed class AudioLoopback : IDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
         _connected = false;
-        _queue.CompleteAdding();
         try { _capture.StopRecording(); } catch { }
         try { _mic?.StopRecording(); } catch { }
         try { _silence.Stop(); } catch { }
