@@ -35,6 +35,7 @@ public partial class App : Application
     {
         DispatcherUnhandledException += (_, ex) => { Log.Write("UI exception: " + ex.Exception); ex.Handled = true; };
         AppDomain.CurrentDomain.UnhandledException += (_, ex) => Log.Write("Unhandled: " + ex.ExceptionObject);
+        Log.Write($"Clipr {Updater.Current} démarré ({Environment.OSVersion.VersionString})");
         var args = e.Args.Select(a => a.ToLowerInvariant()).ToHashSet();
         SmoothAnimations();
         var startSettings = Settings.Load();
@@ -94,17 +95,25 @@ public partial class App : Application
     private void StartApp(SplashWindow? splash)
     {
         _svc = new ClipService(Dispatcher);
+        // "Roblox · Clip 2026-12-20 …" when it was filed in a game's folder
+        string Where(string path)
+        {
+            string name = System.IO.Path.GetFileNameWithoutExtension(path);
+            string dir = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(path) ?? "") ?? "";
+            string root = System.IO.Path.GetFileName(_svc.Settings.OutputFolder.TrimEnd('\\', '/'));
+            return dir.Length > 0 && dir != root && dir != ClipLibrary.ShotsFolderName ? $"{dir} · {name}" : name;
+        }
         _svc.ClipSaved += (path, recording) =>
         {
             if (_svc.Settings.ShowOverlay && (_window == null || !_window.IsActive))
                 ToastWindow.Show(recording ? "Enregistrement sauvegardé" : "Clip sauvegardé",
-                    System.IO.Path.GetFileNameWithoutExtension(path), true,
+                    Where(path), true,
                     () => Process.Start("explorer.exe", $"/select,\"{path}\""));
         };
         _svc.ShotSaved += path =>
         {
             if (_svc.Settings.ShowOverlay && (_window == null || !_window.IsActive))
-                ToastWindow.Show("Capture d'écran sauvegardée", System.IO.Path.GetFileNameWithoutExtension(path), true,
+                ToastWindow.Show("Capture d'écran sauvegardée", Where(path), true,
                     () => Process.Start("explorer.exe", $"/select,\"{path}\""));
         };
         _svc.RecordingChanged += () =>

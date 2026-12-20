@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
 using Path = System.Windows.Shapes.Path;
 
 namespace Clipr.UI;
@@ -325,6 +326,27 @@ public sealed class ClipsPage : UserControl
     private static Color Mix(Color a, Color b, double t) =>
         Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
 
+    /// <summary>A game's logo saved next to the settings, or null when there is none.</summary>
+    private static Image? LogoImage(string file, double size)
+    {
+        if (string.IsNullOrEmpty(file) || !File.Exists(file)) return null;
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.UriSource = new Uri(file);
+            bmp.DecodePixelWidth = (int)(size * 2);
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+            bmp.EndInit();
+            bmp.Freeze();
+            var img = new Image { Source = bmp, Width = size, Height = size, Stretch = Stretch.Uniform };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+            return img;
+        }
+        catch { return null; }
+    }
+
     /// <summary>Little "gulp" of a folder that just received something, by path.</summary>
     private readonly Dictionary<string, Action> _gulp = new(StringComparer.OrdinalIgnoreCase);
 
@@ -396,7 +418,14 @@ public sealed class ClipsPage : UserControl
         var frontContent = new Grid();
         int total = videos.Count + subFolders;
         var deep = Mix(baseColor, Colors.Black, 0.45);
-        if (!string.IsNullOrEmpty(style.Icon) && FolderIcons.FirstOrDefault(x => x.Name == style.Icon).Data is { Length: > 0 } iconData)
+        if (style.Icon == "logo" && LogoImage(style.Logo, 40) is { } logo)
+        {
+            // a game's folder: its own icon on the flap, like a sticker
+            logo.Margin = new Thickness(0, 4, 0, 0);
+            logo.Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 1.5, Direction = 270, Opacity = 0.45, Color = Colors.Black };
+            frontContent.Children.Add(logo);
+        }
+        else if (!string.IsNullOrEmpty(style.Icon) && FolderIcons.FirstOrDefault(x => x.Name == style.Icon).Data is { Length: > 0 } iconData)
         {
             var emblem = Ui.Icon(iconData, 28, new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)), 2.1);
             emblem.Margin = new Thickness(0, 6, 0, 0);
@@ -571,6 +600,19 @@ public sealed class ClipsPage : UserControl
         iconTitle.Margin = new Thickness(4, 12, 0, 8);
         sp.Children.Add(iconTitle);
         var icons = new WrapPanel();
+        if (LogoImage(style.Logo, 22) is { } gameLogo)
+        {
+            bool on = style.Icon == "logo";
+            var cell = new Border
+            {
+                Width = 34, Height = 34, CornerRadius = new CornerRadius(9), Margin = new Thickness(2), Cursor = Cursors.Hand, ToolTip = "Logo du jeu",
+                Background = on ? Ui.Brush("Surface3") : Brushes.Transparent, Child = gameLogo,
+            };
+            cell.MouseEnter += (_, _) => { if (!on) cell.Background = Ui.Brush("Surface2"); };
+            cell.MouseLeave += (_, _) => { if (!on) cell.Background = Brushes.Transparent; };
+            cell.MouseLeftButtonUp += (_, e) => { e.Handled = true; popup.IsOpen = false; ClipLibrary.SetStyle(folder, icon: "logo"); Restyle(folder); };
+            icons.Children.Add(cell);
+        }
         foreach (var (iname, data) in FolderIcons)
         {
             string chosen = iname;

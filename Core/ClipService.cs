@@ -47,6 +47,7 @@ public sealed class ClipService : IDisposable
         ClipLibrary.ClipsRoot = Settings.OutputFolder;
         SetGains(Settings);
         ClipLibrary.MigrateShots(Settings.OutputFolder);
+        GameDetector.StartWatching();
         _hotkey.Pressed += id => { if (id == SaveId) SaveClip(); else if (id == RecordId) ToggleRecording(); else if (id == ShotId) TakeScreenshot(); };
         RegisterHotkey();
     }
@@ -195,10 +196,13 @@ public sealed class ClipService : IDisposable
         SaveStarted?.Invoke();
         var buffer = _buffer;
         var ffmpeg = _ffmpeg!;
+        var game = Settings.SortByGame ? GameDetector.Current() : null;
+        string root = Settings.OutputFolder;
         Task.Run(() =>
         {
             Thread.Sleep(1000); // include the moment the key was pressed
             var path = buffer.SaveClip();
+            path = SortByGame(root, path, game);
             try { ClipLibrary.EnsureThumbnail(ffmpeg, path); } catch { }
             return path;
         }).ContinueWith(t => _ui.BeginInvoke(() =>
@@ -214,6 +218,22 @@ public sealed class ClipService : IDisposable
         }));
     }
 
+    private DateTime _recordingSince;
+    private GameDetector.Game? _recordingGame;
+
+    /// <summary>Moves a new file into its game's folder; never fails the save.</summary>
+    private static string SortByGame(string root, string path, GameDetector.Game? game)
+    {
+        if (game == null) return path;
+        try
+        {
+            var to = ClipLibrary.FileIntoGame(root, path, game);
+            Log.Write($"Rangé dans « {game.Name} » ({Path.GetFileName(game.ExePath)})");
+            return to;
+        }
+        catch (Exception ex) { Log.Write("Sort by game: " + ex.Message); return path; }
+    }
+
     /// <summary>Saves a PNG of the captured screen in the clips folder.</summary>
     public void TakeScreenshot()
     {
@@ -222,15 +242,16 @@ public sealed class ClipService : IDisposable
         var ffmpeg = _ffmpeg;
         int monitor = Settings.MonitorIndex;
         string folder = ClipLibrary.ShotsDir(Settings.OutputFolder);
+        var game = Settings.SortByGame ? GameDetector.Current() : null;
         Task.Run(() =>
         {
             Directory.CreateDirectory(folder);
             string stamp = DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture);
             string path = Path.Combine(folder, $"Capture {stamp}.png");
             for (int i = 2; File.Exists(path); i++) path = Path.Combine(folder, $"Capture {stamp} ({i}).png");
-            if (ffmpeg != null && Ffmpeg.Screenshot(ffmpeg, monitor, path)) return path;
-            GdiScreenshot(monitor, path); // fallback: plain desktop copy
-            return path;
+            if (!(ffmpeg != null && Ffmpeg.Screenshot(ffmpeg, monitor, path)))
+                GdiScreenshot(monitor, path); // fallback: plain desktop copy
+            return SortByGame(folder, path, game);
         }).ContinueWith(t => _ui.BeginInvoke(() =>
         {
             IsTakingShot = false;
@@ -257,6 +278,8 @@ public sealed class ClipService : IDisposable
         try
         {
             _buffer.StartRecording();
+            _recordingSince = DateTime.UtcNow;
+            _recordingGame = GameDetector.Current(TimeSpan.FromSeconds(30));
             Sounds.Play(Sfx.RecStart);
             RecordingChanged?.Invoke();
             StateChanged?.Invoke();
@@ -270,10 +293,13 @@ public sealed class ClipService : IDisposable
         Sounds.Play(Sfx.RecStop);
         RecordingChanged?.Invoke();
         var ffmpeg = _ffmpeg!;
+        var game = Settings.SortByGame ? GameDetector.SeenSince(_recordingSince) ?? _recordingGame : null;
+        string root = Settings.OutputFolder;
         var task = Task.Run(() =>
         {
             Thread.Sleep(600); // let the last frames reach the disk
             var path = buffer.StopRecording();
+            path = SortByGame(root, path, game);
             try { ClipLibrary.EnsureThumbnail(ffmpeg, path); } catch { }
             return path;
         });

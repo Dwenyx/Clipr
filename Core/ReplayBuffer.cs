@@ -173,6 +173,9 @@ public sealed class ReplayBuffer : IDisposable
             a.Append($"{_audio.FfmpegInputFormat} -i \"{_audio.PipePath}\" ");
         a.Append($"-filter_complex \"ddagrab=output_idx={_s.MonitorIndex}:framerate={fps}:draw_mouse=1,{Ffmpeg.PrepFilter(_s.Encoder)}[v]\" ");
         a.Append("-map \"[v]\" ");
+        // keep ddagrab's real capture times: with the default constant rate, ffmpeg duplicated frames
+        // to fill every hiccup (thousands at once after a stall) and the encoder fell behind real time
+        a.Append("-fps_mode:v vfr ");
         if (_audio != null) a.Append("-map 0:a -c:a aac -b:a 128k ");
         var (target, max, cq) = RateFor(_s.Quality, _s.Fps);
         a.Append(Ffmpeg.EncoderArgs(_s.Encoder, target, max, cq, gop)).Append(' ');
@@ -258,7 +261,15 @@ public sealed class ReplayBuffer : IDisposable
     /// <summary>Joins the most recent segments into an MP4 (no re-encoding, takes about a second).</summary>
     public string SaveClip()
     {
-        if (!Running) throw new InvalidOperationException("La capture n'est pas active.");
+        // the capture may be restarting right now (settings change, screen change): wait a little for it
+        for (int i = 0; i < 40 && !Running && !_stopping; i++) Thread.Sleep(150);
+        if (!Running)
+        {
+            var only = CarriedPieces(_s.ClipSeconds + 20);
+            int keep = (int)Math.Ceiling(_s.ClipSeconds / (double)SegmentSeconds);
+            if (only.Count == 0) throw new InvalidOperationException("La capture n'est pas active.");
+            return Join(only.Skip(Math.Max(0, only.Count - keep)).ToList(), "Clip");
+        }
 
         // ffmpeg keeps an ordered list of finished segments; the one being written is the next index.
         var finished = ReadSegmentList();

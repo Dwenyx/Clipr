@@ -31,6 +31,7 @@ public sealed class SettingsPage : UserControl
     private const string IcBubble = "M4,5 L20,5 L20,15 L13,15 L9,19 L9,15 L4,15 Z";
     private const string IcStart = "M4,6 L11,5 L11,11.5 L4,11.5 Z M13,4.8 L20,4 L20,11.5 L13,11.5 Z M4,13 L11,13 L11,19 L4,18 Z M13,13 L20,13 L20,20 L13,19.2 Z";
     private const string IcChip = "M7,7 L17,7 L17,17 L7,17 Z M10,4 L10,7 M14,4 L14,7 M10,17 L10,20 M14,17 L14,20 M4,10 L7,10 M4,14 L7,14 M17,10 L20,10 M17,14 L20,14";
+    private const string IcGamepad = "M7,8 L17,8 A4.5,4.5 0 0 1 21.5,12.5 L21.5,14 A3.2,3.2 0 0 1 15.8,16 L14.6,14.5 L9.4,14.5 L8.2,16 A3.2,3.2 0 0 1 2.5,14 L2.5,12.5 A4.5,4.5 0 0 1 7,8 Z M7,10.2 L7,13 M5.6,11.6 L8.4,11.6 M16,11 L16.1,11 M18,12.6 L18.1,12.6";
     private const string IcFolder = "M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z";
 
     private readonly ClipService _svc;
@@ -59,7 +60,7 @@ public sealed class SettingsPage : UserControl
         Row(cap, IcClock, "Durée d'un clip", "Ce qui est sauvé d'une touche.", _dur);
         var fps = new Segmented(FpsOptions.Select(f => $"{f}"), Math.Max(0, Array.IndexOf(FpsOptions, _s.Fps)));
         fps.SelectionChanged += i => Change(s => s.Fps = FpsOptions[i]);
-        Row(cap, IcFilm, "Images par seconde", "120 / 144 : ultra fluide, pour les écrans rapides.", fps);
+        Row(cap, IcFilm, "Images par seconde", "60 conseillé. 120 / 144 : plus fluide mais plus lourd pendant un jeu.", fps);
         var q = new Segmented(new[] { "Faible", "Moyenne", "Haute" }, (int)_s.Quality);
         q.SelectionChanged += i => Change(s => s.Quality = (Quality)i);
         Row(cap, IcSparkle, "Qualité", null, q, extra: _qualityInfo, last: true);
@@ -104,6 +105,9 @@ public sealed class SettingsPage : UserControl
         Grid.SetColumn(ftexts, 1); fgrid.Children.Add(ftexts);
         Grid.SetColumn(fbuttons, 2); fgrid.Children.Add(fbuttons);
         where.Children.Add(fgrid);
+        Separator(where);
+        Row(where, IcGamepad, "Ranger par jeu", "Un dossier par jeu, créé tout seul avec le logo du jeu (Roblox, Fortnite…).",
+            Switch(_s.SortByGame, v => Change(s => s.SortByGame = v)), last: true);
         UpdateFolder();
 
         // --- Shortcuts ---

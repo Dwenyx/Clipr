@@ -36,6 +36,8 @@ public sealed class Settings
     public string SoundPack { get; set; } = "Doux";
     public int SoundVolume { get; set; } = 60;
     public bool Animations { get; set; } = true;
+    /// <summary>Clips and captures go in a folder named after the game being played.</summary>
+    public bool SortByGame { get; set; } = true;
     /// <summary>Encoder found by auto-detection (h264_nvenc, h264_amf, h264_qsv or libx264). Empty = not detected yet.</summary>
     public string Encoder { get; set; } = "";
 

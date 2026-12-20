@@ -229,6 +229,8 @@ public static class ClipLibrary
     {
         public string Color { get; set; } = "Jaune";
         public string Icon { get; set; } = "";
+        /// <summary>PNG of a game's icon (folders created for a game); shown when Icon is "logo".</summary>
+        public string Logo { get; set; } = "";
     }
 
     private static readonly string StyleFile = System.IO.Path.Combine(
@@ -265,11 +267,11 @@ public static class ClipLibrary
 
     public static FolderStyle StyleOf(string folder) => Styles.TryGetValue(folder.TrimEnd('\\', '/'), out var st) ? st : new FolderStyle();
 
-    public static void SetStyle(string folder, string? color = null, string? icon = null)
+    public static void SetStyle(string folder, string? color = null, string? icon = null, string? logo = null)
     {
         var key = folder.TrimEnd('\\', '/');
         var st = StyleOf(key);
-        var copy = new FolderStyle { Color = color ?? st.Color, Icon = icon ?? st.Icon };
+        var copy = new FolderStyle { Color = color ?? st.Color, Icon = icon ?? st.Icon, Logo = logo ?? st.Logo };
         Styles[key] = copy;
         SaveStyles();
     }
@@ -338,6 +340,36 @@ public static class ClipLibrary
         string to = Unique(folder, item.FileTitle, item.Ext);
         MoveFile(item.Path, to);
         Changed?.Invoke();
+        return to;
+    }
+
+    /// <summary>
+    /// Files a new clip or capture in the folder of the game it shows (created with the game's logo the
+    /// first time). An existing folder with that name is reused, even if it was moved into another one.
+    /// </summary>
+    public static string FileIntoGame(string root, string file, GameDetector.Game game)
+    {
+        string name = CleanName(game.Name);
+        if (name.Length == 0) return file;
+        string? folder = null;
+        try
+        {
+            folder = new DirectoryInfo(root).EnumerateDirectories(name, SearchOption.AllDirectories)
+                .Where(d => !(IsClipsRoot(root) && d.FullName.StartsWith(ShotsDir(root) + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+                .OrderBy(d => d.FullName.Length).FirstOrDefault()?.FullName;
+        }
+        catch { }
+        bool created = folder == null;
+        folder ??= System.IO.Path.Combine(root, name);
+        Directory.CreateDirectory(folder);
+        var st = StyleOf(folder);
+        if (created || string.IsNullOrEmpty(st.Logo) || !File.Exists(st.Logo))
+        {
+            var logo = GameDetector.SaveLogo(game);
+            if (logo != null) SetStyle(folder, icon: created || st.Icon == "" ? "logo" : null, logo: logo);
+        }
+        string to = Unique(folder, System.IO.Path.GetFileNameWithoutExtension(file), System.IO.Path.GetExtension(file));
+        MoveFile(file, to);
         return to;
     }
 
