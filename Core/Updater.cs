@@ -9,7 +9,12 @@ namespace Clipr;
 /// </summary>
 public static class Updater
 {
-    public const string Repo = "Dwenyx/clipr";
+    /// <summary>
+    /// Public repository that holds only the installers (the code is private). The old repository is still
+    /// asked as a fallback, so copies are never stranded while it moves.
+    /// </summary>
+    public const string Repo = "Dwenyx/Clipr-releases";
+    private static readonly string[] Repos = { Repo, "Dwenyx/Clipr" };
     private const string AssetName = "Clipr-Setup.exe";
 
     public sealed record Release(Version Version, string Tag, string Notes, string Url, long Size);
@@ -28,10 +33,21 @@ public static class Updater
     /// <summary>Returns the latest release if it is newer than this copy, otherwise null. Never throws.</summary>
     public static async Task<Release?> CheckAsync()
     {
+        Release? best = null;
+        foreach (var repo in Repos)
+        {
+            var r = await CheckRepoAsync(repo);
+            if (r != null && (best == null || r.Version > best.Version)) best = r;
+        }
+        return best;
+    }
+
+    private static async Task<Release?> CheckRepoAsync(string repo)
+    {
         try
         {
             using var http = Client();
-            using var resp = await http.GetAsync($"https://api.github.com/repos/{Repo}/releases/latest");
+            using var resp = await http.GetAsync($"https://api.github.com/repos/{repo}/releases/latest");
             if (!resp.IsSuccessStatusCode) return null; // no release yet, private repo, offline…
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
             var root = doc.RootElement;

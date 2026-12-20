@@ -32,7 +32,7 @@ public sealed class AboutPage : UserControl
         card.Children.Add(p);
 
         var credits = Ui.Text("Sons : Pixabay (pixabay.com), licence Pixabay Content License ; erreur et fin d'installation : Kenney (kenney.nl), CC0. " +
-                              "Capture et encodage : FFmpeg. Audio : NAudio.", "Sub", 12.5);
+                              "Capture et encodage : FFmpeg (GPLv3, programme séparé). Audio : NAudio (MIT).\n© 2026 Dwenyx. Tous droits réservés.", "Sub", 12.5);
         credits.Margin = new Thickness(0, 14, 0, 0);
         card.Children.Add(credits);
         var c = Ui.Card(card, new Thickness(26));

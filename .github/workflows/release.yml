@@ -21,6 +21,7 @@ jobs:
         run: |
           curl -sSL -o ff.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-8.1.zip
           mkdir -p payload && unzip -q -j ff.zip '*/bin/ffmpeg.exe' -d payload
+          unzip -q -p ff.zip '*/LICENSE.txt' > dist-ffmpeg-LICENSE.txt || true
       - name: Build installer
         run: FFMPEG_EXE=payload/ffmpeg.exe ./build.sh
       - name: Publish release
@@ -29,4 +30,15 @@ jobs:
         run: |
           VER=$(grep -oP '(?<=<Version>)[^<]+' Clipr.csproj)
           NOTES=$(git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" 2>/dev/null || true)
-          gh release create "v$VER" dist/Clipr-Setup.exe --title "Clipr $VER" --notes "${NOTES:-Clipr $VER}"
+          cp dist-ffmpeg-LICENSE.txt dist/ffmpeg-LICENSE.txt 2>/dev/null || true
+          cp THIRD-PARTY-NOTICES.txt dist/
+          FILES="dist/Clipr-Setup.exe dist/THIRD-PARTY-NOTICES.txt $(ls dist/ffmpeg-LICENSE.txt 2>/dev/null)"
+          gh release create "v$VER" $FILES --title "Clipr $VER" --notes "${NOTES:-Clipr $VER}"
+      - name: Publish to the public releases repository
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "RELEASES_TOKEN not set: skipped"; exit 0; fi
+          VER=$(grep -oP '(?<=<Version>)[^<]+' Clipr.csproj)
+          FILES="dist/Clipr-Setup.exe dist/THIRD-PARTY-NOTICES.txt $(ls dist/ffmpeg-LICENSE.txt 2>/dev/null)"
+          gh release create "v$VER" $FILES --repo Dwenyx/Clipr-releases --title "Clipr $VER" --notes "Clipr $VER"

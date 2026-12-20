@@ -53,3 +53,7 @@ L'enregistrement libre ne lance pas de deuxième capture : Clipr met simplement 
 
 Dossier `source/` : C# / .NET 8 WPF + NAudio (son) + ffmpeg (capture et encodage).
 Compiler l'installateur : `FFMPEG_EXE=chemin/vers/ffmpeg.exe ./build.sh` (produit `dist/Clipr-Setup.exe`).
+
+## Licence
+
+© 2026 Dwenyx. Tous droits réservés : voir [LICENSE](LICENSE). Composants tiers (FFmpeg, NAudio, sons) : voir [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

@@ -10,7 +10,10 @@
     <ApplicationIcon>Assets\Clipr.ico</ApplicationIcon>
     <AssemblyName>Clipr</AssemblyName>
     <RootNamespace>Clipr</RootNamespace>
-    <Version>0.9.1</Version>
+    <Version>0.9.2</Version>
+    <Authors>Dwenyx</Authors>
+    <Company>Dwenyx</Company>
+    <Copyright>© 2026 Dwenyx. Tous droits réservés.</Copyright>
     <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
