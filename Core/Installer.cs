@@ -141,7 +141,9 @@ public static class Installer
         if (string.IsNullOrEmpty(settings.Encoder) || settings.Encoder == "libx264")
         {
             var exe = ffmpeg;
-            settings.Encoder = await Task.Run(() => Ffmpeg.DetectEncoder(exe, settings.MonitorIndex), ct);
+            var (api, enc) = await Task.Run(() => Ffmpeg.DetectEncoder(exe, settings.MonitorIndex), ct);
+            settings.Encoder = enc;
+            settings.CaptureApi = api == "" ? "dda" : api;
             settings.Save();
         }
         string encoderText = settings.Encoder == "" ? "Aucune capture possible pour l'instant" : Ffmpeg.FriendlyName(settings.Encoder);

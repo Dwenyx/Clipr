@@ -160,7 +160,7 @@ public sealed class ReplayBuffer : IDisposable
         _audio = null;
         if (_s.HasAudio)
         {
-            try { _audio = new AudioLoopback(_s.OutputDevice, _s.RecordSystemAudio, _s.RecordMic ? _s.MicDevice : null); }
+            try { _audio = new AudioLoopback(_s.OutputDevice, _s.RecordSystemAudio, _s.RecordMic ? _s.MicDevice : null, _s.SeparateTracks); }
             catch (Exception ex) { Log.Write("Audio unavailable, video only: " + ex.Message); }
         }
 
@@ -171,12 +171,22 @@ public sealed class ReplayBuffer : IDisposable
         var a = new StringBuilder("-hide_banner -loglevel warning ");
         if (_audio != null)
             a.Append($"{_audio.FfmpegInputFormat} -i \"{_audio.PipePath}\" ");
-        a.Append($"-filter_complex \"ddagrab=output_idx={_s.MonitorIndex}:framerate={fps}:draw_mouse=1,{Ffmpeg.PrepFilter(_s.Encoder)}[v]\" ");
+        var (vin, graph) = Ffmpeg.VideoSource(_s.CaptureApi, _s.MonitorIndex, fps, true, _s.Encoder, _audio != null ? 1 : 0);
+        a.Append(vin);
+        if (_audio is { Split: true })
+        {
+            // three tracks: everything (what players play), the game alone, the mic alone
+            graph += ";[0:a]asplit=3[s0][s1][s2];[s0]pan=stereo|c0=c0|c1=c1[a0];[s1]pan=stereo|c0=c2|c1=c3[a1];[s2]pan=stereo|c0=c4|c1=c5[a2]";
+        }
+        a.Append($"-filter_complex \"{graph}\" ");
         a.Append("-map \"[v]\" ");
         // keep ddagrab's real capture times: with the default constant rate, ffmpeg duplicated frames
         // to fill every hiccup (thousands at once after a stall) and the encoder fell behind real time
         a.Append("-fps_mode:v vfr ");
-        if (_audio != null) a.Append("-map 0:a -c:a aac -b:a 128k ");
+        if (_audio is { Split: true })
+            a.Append("-map \"[a0]\" -map \"[a1]\" -map \"[a2]\" -c:a aac -b:a 128k " +
+                     "-metadata:s:a:0 title=\"Jeu + micro\" -metadata:s:a:1 title=\"Jeu\" -metadata:s:a:2 title=\"Micro\" ");
+        else if (_audio != null) a.Append("-map 0:a -c:a aac -b:a 128k ");
         var (target, max, cq) = RateFor(_s.Quality, _s.Fps);
         a.Append(Ffmpeg.EncoderArgs(_s.Encoder, target, max, cq, gop)).Append(' ');
         a.Append($"-force_key_frames \"expr:gte(t,n_forced*{SegmentSeconds})\" ");
@@ -301,7 +311,7 @@ public sealed class ReplayBuffer : IDisposable
         string outPath = Path.Combine(_s.OutputFolder, name);
 
         string args = $"-hide_banner -loglevel error -nostdin -y -f concat -safe 0 -i \"{listPath}\" " +
-                      $"-c copy -bsf:a aac_adtstoasc -movflags +faststart \"{outPath}\"";
+                      $"-map 0 -c copy -bsf:a aac_adtstoasc -metadata:s:a:0 title=\"Jeu + micro\" -metadata:s:a:1 title=Jeu -metadata:s:a:2 title=Micro -movflags +faststart \"{outPath}\"";
         var (code, err) = Ffmpeg.Run(_ffmpeg, args, 10 * 60_000);
         if (code != 0 || !File.Exists(outPath))
         {

@@ -69,12 +69,14 @@ public sealed class ClipService : IDisposable
             }
 
             // No encoder yet, or stuck on the CPU one (e.g. after a driver or engine update): try the GPU again.
-            if (string.IsNullOrEmpty(Settings.Encoder) || Settings.Encoder == "libx264")
+            if (string.IsNullOrEmpty(Settings.Encoder) || Settings.Encoder == "libx264" || Settings.CaptureApi == "gdi")
             {
                 SetState(CaptureState.Detecting, "Détection de ta carte graphique…");
                 var exe = _ffmpeg;
                 int monitor = Settings.MonitorIndex;
-                Settings.Encoder = await Task.Run(() => Ffmpeg.DetectEncoder(exe, monitor));
+                var (api, enc) = await Task.Run(() => Ffmpeg.DetectEncoder(exe, monitor));
+                Settings.Encoder = enc;
+                Settings.CaptureApi = api == "" ? "dda" : api;
                 if (Settings.Encoder == "")
                 {
                     SetState(CaptureState.Error, "Impossible de capturer l'écran.");
@@ -104,11 +106,24 @@ public sealed class ClipService : IDisposable
             _buffer = new ReplayBuffer(_ffmpeg, Settings);
             _buffer.Failed += msg => _ui.BeginInvoke(() =>
             {
+                // stops over and over right away: maybe the screen moved to another graphics chip (laptop
+                // plugged in, new driver, screen added): look for a working capture path again, once
+                if (!_redetected && (DateTime.UtcNow - _captureStarted).TotalMinutes < 3)
+                {
+                    _redetected = true;
+                    Log.Write("Capture keeps failing: detecting the capture path again");
+                    StopCapture();
+                    Settings.Encoder = "";
+                    _ready = false;
+                    _ = InitAsync();
+                    return;
+                }
                 SetState(CaptureState.Error, "La capture s'est arrêtée, Clipr réessaie tout seul.");
                 // tell the user once, then keep trying quietly (lock screen, driver reset, game in exclusive mode…)
                 if (!_retrying) RaiseError(msg);
                 ScheduleRetry();
             });
+            _captureStarted = DateTime.UtcNow;
             _buffer.Start();
             SetState(CaptureState.Recording, "");
             _retryTimer?.Stop();
@@ -129,7 +144,8 @@ public sealed class ClipService : IDisposable
         AudioLoopback.MicGain = s.MicVolume / 100f;
     }
 
-    private bool _retrying;
+    private bool _retrying, _redetected;
+    private DateTime _captureStarted;
     private DispatcherTimer? _retryTimer;
     private bool _systemHooks;
 

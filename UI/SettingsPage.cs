@@ -32,6 +32,7 @@ public sealed class SettingsPage : UserControl
     private const string IcStart = "M4,6 L11,5 L11,11.5 L4,11.5 Z M13,4.8 L20,4 L20,11.5 L13,11.5 Z M4,13 L11,13 L11,19 L4,18 Z M13,13 L20,13 L20,20 L13,19.2 Z";
     private const string IcChip = "M7,7 L17,7 L17,17 L7,17 Z M10,4 L10,7 M14,4 L14,7 M10,17 L10,20 M14,17 L14,20 M4,10 L7,10 M4,14 L7,14 M17,10 L20,10 M17,14 L20,14";
     private const string IcGamepad = "M7,8 L17,8 A4.5,4.5 0 0 1 21.5,12.5 L21.5,14 A3.2,3.2 0 0 1 15.8,16 L14.6,14.5 L9.4,14.5 L8.2,16 A3.2,3.2 0 0 1 2.5,14 L2.5,12.5 A4.5,4.5 0 0 1 7,8 Z M7,10.2 L7,13 M5.6,11.6 L8.4,11.6 M16,11 L16.1,11 M18,12.6 L18.1,12.6";
+    private const string IcLayers = "M12,4 L21,8.5 L12,13 L3,8.5 Z M3,12.5 L12,17 L21,12.5 M3,16.5 L12,21 L21,16.5";
     private const string IcFolder = "M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z";
 
     private readonly ClipService _svc;
@@ -77,6 +78,9 @@ public sealed class SettingsPage : UserControl
             () => _s.MicVolume, v => AudioLoopback.MicGain = v / 100f, v => Change(s => s.MicVolume = v), () => _s.RecordMic);
         Row(audio, IcMic, "Micro", "Ta voix dans les clips. Parle pour voir la barre bouger.", Switch(_s.RecordMic, v => { Change(s => s.RecordMic = v); _mic.SetOn(v); }));
         audio.Children.Add(_mic);
+        Separator(audio);
+        Row(audio, IcLayers, "Pistes séparées", "Avec le micro : le jeu et ta voix aussi sur leurs propres pistes, pour le montage.",
+            Switch(_s.SeparateTracks, v => Change(s => s.SeparateTracks = v)), last: true);
         IsVisibleChanged += (_, _) => { _pc.SetVisible(IsVisible); _mic.SetVisible(IsVisible); };
         Unloaded += (_, _) => { _pc.SetVisible(false); _mic.SetVisible(false); };
 
@@ -188,8 +192,9 @@ public sealed class SettingsPage : UserControl
     {
         if (!string.IsNullOrEmpty(_svc.Settings.Encoder))
         {
-            _encoderText.Text = Ffmpeg.FriendlyName(_svc.Settings.Encoder);
+            _encoderText.Text = Ffmpeg.FriendlyName(_svc.Settings.Encoder) + (_svc.Settings.CaptureApi == "gdi" ? " · copie d'écran" : "");
             _s.Encoder = _svc.Settings.Encoder;
+            _s.CaptureApi = _svc.Settings.CaptureApi;
         }
     }
 

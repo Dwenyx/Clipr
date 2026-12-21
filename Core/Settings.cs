@@ -20,6 +20,8 @@ public sealed class Settings
     /// <summary>Microphone ("" = Windows default).</summary>
     public string MicDevice { get; set; } = "";
     public int MicVolume { get; set; } = 100;
+    /// <summary>With the mic on: game and mic also on their own audio tracks (the first track stays the mix).</summary>
+    public bool SeparateTracks { get; set; } = true;
     public Keys Hotkey { get; set; } = Keys.Alt | Keys.F10;
     public string OutputFolder { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Clipr");
@@ -40,6 +42,8 @@ public sealed class Settings
     public bool SortByGame { get; set; } = true;
     /// <summary>Encoder found by auto-detection (h264_nvenc, h264_amf, h264_qsv or libx264). Empty = not detected yet.</summary>
     public string Encoder { get; set; } = "";
+    /// <summary>"dda" (GPU capture) or "gdi" (plain desktop copy, fallback). Found with the encoder.</summary>
+    public string CaptureApi { get; set; } = "dda";
 
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Clipr", "settings.json");
@@ -79,14 +83,15 @@ public sealed class Settings
     /// <summary>True when a change requires restarting the capture process.</summary>
     public bool CaptureDiffers(Settings o) =>
         ReplayBuffer.CapacitySeconds(ClipSeconds) != ReplayBuffer.CapacitySeconds(o.ClipSeconds) || Fps != o.Fps || Quality != o.Quality ||
-        MonitorIndex != o.MonitorIndex || RecordSystemAudio != o.RecordSystemAudio || Encoder != o.Encoder ||
-        RecordMic != o.RecordMic || MicDevice != o.MicDevice || OutputDevice != o.OutputDevice;
+        MonitorIndex != o.MonitorIndex || RecordSystemAudio != o.RecordSystemAudio || Encoder != o.Encoder || CaptureApi != o.CaptureApi ||
+        RecordMic != o.RecordMic || MicDevice != o.MicDevice || OutputDevice != o.OutputDevice || SeparateTracks != o.SeparateTracks;
 
     public bool HasAudio => RecordSystemAudio || RecordMic;
 
     /// <summary>True when old and new pieces can't be joined into one video (size, frame rate, streams…).</summary>
     public bool FormatDiffers(Settings o) =>
-        Fps != o.Fps || Quality != o.Quality || MonitorIndex != o.MonitorIndex || HasAudio != o.HasAudio || OutputDevice != o.OutputDevice || Encoder != o.Encoder;
+        Fps != o.Fps || Quality != o.Quality || MonitorIndex != o.MonitorIndex || HasAudio != o.HasAudio || OutputDevice != o.OutputDevice || Encoder != o.Encoder ||
+        RecordMic != o.RecordMic || SeparateTracks != o.SeparateTracks;
 
     // ---- Start with Windows (per-user, no admin rights) ----
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

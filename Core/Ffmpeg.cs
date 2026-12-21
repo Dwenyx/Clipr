@@ -8,7 +8,7 @@ namespace Clipr;
 public static class Ffmpeg
 {
     private const string DownloadUrl =
-        "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
+        "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-8.1.zip";
 
     private static string LocalCopy => Path.Combine(Log.Dir, "ffmpeg", "ffmpeg.exe");
 
@@ -115,8 +115,10 @@ public static class Ffmpeg
     public static bool Screenshot(string exe, int monitor, string png)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(png)!);
-        var (code, err) = Run(exe, $"-hide_banner -loglevel error -nostdin -y " +
-            $"-filter_complex \"ddagrab=output_idx={monitor}:framerate=30:draw_mouse=0,hwdownload,format=bgra,format=rgb24[v]\" " +
+        var o = Displays.Locate(monitor);
+        string dev = o != null && o.Adapter != 0 ? $"-init_hw_device d3d11va=dda:{o.Adapter} -filter_hw_device dda " : "";
+        var (code, err) = Run(exe, $"-hide_banner -loglevel error -nostdin -y {dev}" +
+            $"-filter_complex \"ddagrab=output_idx={o?.Index ?? monitor}:framerate=30:draw_mouse=0,hwdownload,format=bgra,format=rgb24[v]\" " +
             $"-map \"[v]\" -frames:v 1 -c:v png -compression_level 3 \"{png}\"", 8000);
         if (code != 0) Log.Write($"Screenshot ffmpeg: exit {code} {err.Trim()}");
         return code == 0 && File.Exists(png) && new FileInfo(png).Length > 0;
@@ -161,18 +163,45 @@ public static class Ffmpeg
         };
     }
 
-    /// <summary>Tries the real capture path with each encoder and returns the first one that works.</summary>
-    public static string DetectEncoder(string exe, int monitor)
+    // ---------------- Capture source ----------------
+
+    /// <summary>
+    /// The video source for a screen. "dda" = Desktop Duplication on the GPU (fast, works with games), on the
+    /// graphics chip the screen is plugged into. "gdi" = plain desktop copy, the fallback for PCs where the GPU
+    /// path fails (remote desktop, odd drivers, some laptops). Returns input arguments and the filter
+    /// chain that ends in [v]. inputIndex = number of inputs placed before it (the audio pipe).
+    /// </summary>
+    public static (string inputs, string graph) VideoSource(string api, int monitor, int fps, bool mouse, string encoder, int inputIndex)
     {
-        foreach (var enc in EncoderPriority)
+        var o = Displays.Locate(monitor);
+        if (api == "gdi")
         {
-            string args = $"-hide_banner -loglevel error -nostdin " +
-                          $"-filter_complex \"ddagrab=output_idx={monitor}:framerate=30,{PrepFilter(enc)}\" " +
-                          $"-frames:v 10 {EncoderArgs(enc, 4000, 6000, 25, 60)} -f null -";
-            var (code, err) = Run(exe, args, 15000);
-            Log.Write($"Encoder test {enc}: exit {code} {err.Trim()}");
-            if (code == 0) return enc;
+            string area = o != null ? $"-offset_x {o.X} -offset_y {o.Y} -video_size {o.Width - o.Width % 2}x{o.Height - o.Height % 2} " : "";
+            string fmt = encoder == "libx264" ? "yuv420p" : "nv12";
+            return ($"-f gdigrab -framerate {fps} -draw_mouse {(mouse ? 1 : 0)} {area}-i desktop ", $"[{inputIndex}:v]format={fmt}[v]");
         }
-        return "";
+        int adapter = o?.Adapter ?? 0, output = o?.Index ?? monitor;
+        string dev = adapter != 0 ? $"-init_hw_device d3d11va=dda:{adapter} -filter_hw_device dda " : "";
+        return (dev, $"ddagrab=output_idx={output}:framerate={fps}:draw_mouse={(mouse ? 1 : 0)},{PrepFilter(encoder)}[v]");
+    }
+
+    /// <summary>
+    /// Tries the real capture path with each encoder, GPU capture first, then the plain desktop copy.
+    /// Returns (capture api, encoder), or ("", "") when nothing works.
+    /// </summary>
+    public static (string api, string encoder) DetectEncoder(string exe, int monitor)
+    {
+        Displays.LogAll();
+        foreach (var api in new[] { "dda", "gdi" })
+            foreach (var enc in EncoderPriority)
+            {
+                var (inputs, graph) = VideoSource(api, monitor, 30, false, enc, 0);
+                string args = $"-hide_banner -loglevel error -nostdin {inputs}-filter_complex \"{graph}\" -map \"[v]\" " +
+                              $"-frames:v 10 {EncoderArgs(enc, 4000, 6000, 25, 60)} -f null -";
+                var (code, err) = Run(exe, args, 15000);
+                Log.Write($"Encoder test {api}/{enc}: exit {code} {err.Trim()}");
+                if (code == 0) return (api, enc);
+            }
+        return ("", "");
     }
 }
