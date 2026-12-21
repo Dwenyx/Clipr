@@ -39,9 +39,13 @@ public sealed class ClipService : IDisposable
     public bool IsFinishingRecording { get; private set; }
     public event Action<string>? ErrorRaised;
 
+    /// <summary>The running service (the preview needs the engine and the encoder for its exports).</summary>
+    public static ClipService? Current { get; private set; }
+
     public ClipService(Dispatcher ui)
     {
         _ui = ui;
+        Current = this;
         ReplayBuffer.ResetCarry(); // pieces from a previous session are too old to be useful
         Sounds.Configure(Settings);
         ClipLibrary.ClipsRoot = Settings.OutputFolder;

@@ -228,6 +228,7 @@ public sealed class ClipPreview : Grid
         _seek.Children.Add(track);
         _seek.Children.Add(_seekFill);
         _seek.Children.Add(_seekKnob);
+        BuildTrim();
         _seek.MouseEnter += (_, _) => Knob(1.15);
         _seek.MouseLeave += (_, _) => { if (!_dragging) Knob(0.8); };
         // scrubbing: the video pauses while you slide, the bar follows the mouse at once and the picture
@@ -278,16 +279,28 @@ public sealed class ClipPreview : Grid
         copy.ToolTip = _isImage ? "Copie l'image pour la coller dans Discord, un dossier…" : "Copie la vidéo pour la coller dans Discord, un dossier…";
         copy.Margin = new Thickness(10, 0, 0, 0);
         var delete = Ui.Button("Supprimer", "GhostButton", Delete, "M5,7 L19,7 M10,7 L10,4.5 L14,4.5 L14,7 M7,7 L8,20 L16,20 L17,7");
+        var cut = Ui.Button(Lang.T("Couper"), "GhostButton", ToggleTrim, ScissorsIcon);
+        cut.ToolTip = Lang.T("Garde seulement le meilleur passage (C)");
+        cut.Margin = new Thickness(10, 0, 0, 0);
+        var vertical = Ui.Button(Lang.T("Vertical"), "GhostButton", () => { }, PhoneIcon);
+        vertical.ToolTip = Lang.T("Version 9:16 pour TikTok, Shorts et Reels");
+        vertical.Margin = new Thickness(10, 0, 0, 0);
+        vertical.Click += (_, _) => OpenVerticalMenu(vertical);
+        _exportButtons = new[] { cut, vertical };
+        if (_isImage) cut.Visibility = vertical.Visibility = Visibility.Collapsed;
         delete.Margin = new Thickness(10, 0, 0, 0);
         delete.Foreground = Ui.Brush("Rec");
         ((Path)((ContentControl)((StackPanel)delete.Content).Children[0]).Content).Stroke = Ui.Brush("Rec");
         actions.Children.Add(folder);
         actions.Children.Add(copy);
+        actions.Children.Add(cut);
+        actions.Children.Add(vertical);
         actions.Children.Add(delete);
 
         _body.Children.Add(header);
         _body.Children.Add(_video);
         _body.Children.Add(_controls);
+        _body.Children.Add(_trimBar);
         _body.Children.Add(actions);
 
         _panel.Child = _body;
@@ -343,6 +356,11 @@ public sealed class ClipPreview : Grid
     private void Play()
     {
         if (_closing || _isImage) return;
+        if (_trimMode && _duration > TimeSpan.Zero)
+        {
+            double at = _media.Position.TotalSeconds / _duration.TotalSeconds;
+            if (at < _trimA || at >= _trimB - 0.002) _media.Position = TimeSpan.FromSeconds(_trimA * _duration.TotalSeconds);
+        }
         _media.Play();
         _playing = true;
         _playIcon.Data = Geometry.Parse(PauseIcon);
@@ -423,6 +441,10 @@ public sealed class ClipPreview : Grid
     private void OnFrame(object? sender, EventArgs e)
     {
         if (_playing && !_dragging && _opened && DateTime.Now > _holdBarUntil) UpdateProgress();
+        // while cutting, play the kept part in a loop
+        if (_trimMode && _playing && !_dragging && _trimDrag == 0 && _opened && _duration > TimeSpan.Zero &&
+            _media.Position.TotalSeconds >= _trimB * _duration.TotalSeconds)
+            _media.Position = TimeSpan.FromSeconds(_trimA * _duration.TotalSeconds);
     }
 
     private void UpdateProgress(double? ratio = null)
@@ -460,9 +482,172 @@ public sealed class ClipPreview : Grid
             case Key.Right: case Key.L: SeekBy(5); break;
             case Key.M: ToggleMute(); break;
             case Key.F: ToggleFullscreen(); break;
+            case Key.C when !_isImage: ToggleTrim(); break;
             default: return;
         }
         e.Handled = true;
+    }
+
+    // ---------------- cut and vertical export ----------------
+
+    private const string ScissorsIcon = "M6,4 A2.6,2.6 0 1 1 5.99,4 Z M6,14.8 A2.6,2.6 0 1 1 5.99,14.8 Z M8.2,8.2 L20,17 M8.2,15.8 L20,7";
+    private const string PhoneIcon = "M8,3 L16,3 Q18,3 18,5 L18,19 Q18,21 16,21 L8,21 Q6,21 6,19 L6,5 Q6,3 8,3 Z M10.5,18 L13.5,18";
+
+    private bool _trimMode, _busy;
+    private double _trimA, _trimB = 1;
+    private int _trimDrag; // 0 none, 1 start handle, 2 end handle
+    private readonly Border _dimL = new() { Background = new SolidColorBrush(Color.FromArgb(0xA0, 0, 0, 0)), HorizontalAlignment = HorizontalAlignment.Left, Height = 22, CornerRadius = new CornerRadius(4, 0, 0, 4), IsHitTestVisible = false };
+    private readonly Border _dimR = new() { Background = new SolidColorBrush(Color.FromArgb(0xA0, 0, 0, 0)), HorizontalAlignment = HorizontalAlignment.Left, Height = 22, CornerRadius = new CornerRadius(0, 4, 4, 0), IsHitTestVisible = false };
+    private readonly Border _hA = new(), _hB = new();
+    private readonly Grid _trimBar = new() { Margin = new Thickness(0, 12, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly TextBlock _trimText = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+    private Button[] _exportButtons = Array.Empty<Button>();
+
+    private void BuildTrim()
+    {
+        foreach (var (h, which) in new[] { (_hA, 1), (_hB, 2) })
+        {
+            h.Width = 10; h.Height = 26; h.CornerRadius = new CornerRadius(3);
+            h.Background = Brushes.White; h.BorderBrush = Ui.Brush("Accent"); h.BorderThickness = new Thickness(2);
+            h.HorizontalAlignment = HorizontalAlignment.Left; h.VerticalAlignment = VerticalAlignment.Center;
+            h.Cursor = Cursors.SizeWE; h.RenderTransform = new TranslateTransform(); h.Visibility = Visibility.Collapsed;
+            h.ToolTip = which == 1 ? Lang.T("Début") : Lang.T("Fin");
+            h.Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 1, Opacity = 0.5 };
+            h.MouseLeftButtonDown += (_, e) =>
+            {
+                e.Handled = true;
+                if (!_opened) return;
+                _trimDrag = which;
+                if (_playing) Pause();
+                h.CaptureMouse();
+            };
+            h.MouseMove += (_, e) =>
+            {
+                if (_trimDrag != which || _duration <= TimeSpan.Zero) return;
+                double r = Math.Clamp(e.GetPosition(_seek).X / Math.Max(1, _seek.ActualWidth), 0, 1);
+                double gap = Math.Min(0.5, 1.0 / _duration.TotalSeconds); // at least one second kept
+                if (which == 1) _trimA = Math.Min(r, _trimB - gap); else _trimB = Math.Max(r, _trimA + gap);
+                LayoutTrim();
+                SeekTo((which == 1 ? _trimA : _trimB) * _seek.ActualWidth);
+            };
+            h.MouseLeftButtonUp += (_, e) => { e.Handled = true; _trimDrag = 0; h.ReleaseMouseCapture(); SeekTo((which == 1 ? _trimA : _trimB) * _seek.ActualWidth, force: true); };
+            h.LostMouseCapture += (_, _) => _trimDrag = 0;
+        }
+        _dimL.Visibility = _dimR.Visibility = Visibility.Collapsed;
+        _seek.Children.Add(_dimL);
+        _seek.Children.Add(_dimR);
+        _seek.Children.Add(_hA);
+        _seek.Children.Add(_hB);
+        _seek.SizeChanged += (_, _) => LayoutTrim();
+
+        _trimBar.ColumnDefinitions.Add(new ColumnDefinition());
+        _trimBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _trimText.Foreground = Ui.Brush("SubText");
+        _trimBar.Children.Add(_trimText);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        buttons.Children.Add(Ui.Button(Lang.T("Annuler"), "GhostButton", ToggleTrim));
+        var save = Ui.Button(Lang.T("Enregistrer la coupe"), "PrimaryButton", SaveTrim, ScissorsIcon);
+        save.Margin = new Thickness(10, 0, 0, 0);
+        buttons.Children.Add(save);
+        Grid.SetColumn(buttons, 1);
+        _trimBar.Children.Add(buttons);
+    }
+
+    private void LayoutTrim()
+    {
+        double w = _seek.ActualWidth;
+        double xa = w * _trimA, xb = w * _trimB;
+        _dimL.Width = Math.Max(0, xa);
+        _dimR.Margin = new Thickness(xb, 0, 0, 0);
+        _dimR.Width = Math.Max(0, w - xb);
+        ((TranslateTransform)_hA.RenderTransform).X = xa - 5;
+        ((TranslateTransform)_hB.RenderTransform).X = xb - 5;
+        if (_duration > TimeSpan.Zero)
+        {
+            var a = TimeSpan.FromSeconds(_trimA * _duration.TotalSeconds);
+            var b = TimeSpan.FromSeconds(_trimB * _duration.TotalSeconds);
+            _trimText.Text = Lang.F("Garde de {0} à {1} ({2}). Glisse les poignées blanches.", Format(a), Format(b), Format(b - a));
+        }
+    }
+
+    private void ToggleTrim()
+    {
+        if (_isImage || !_opened) return;
+        _trimMode = !_trimMode;
+        if (_trimMode) { _trimA = 0; _trimB = 1; }
+        var v = _trimMode ? Visibility.Visible : Visibility.Collapsed;
+        _hA.Visibility = _hB.Visibility = _dimL.Visibility = _dimR.Visibility = _trimBar.Visibility = v;
+        if (_trimMode) { LayoutTrim(); Ui.Enter(_trimBar, 0); }
+    }
+
+    private void SaveTrim()
+    {
+        double d = _duration.TotalSeconds;
+        double a = _trimA * d, b = _trimB * d;
+        if (_trimA <= 0.001 && _trimB >= 0.999) { ToggleTrim(); return; } // nothing cut
+        RunExport(Lang.T("Coupe en cours…"), (ff, enc, clip) => Exporter.Trim(ff, enc, clip, a, b),
+            Lang.T("Clip coupé : il est à côté de l'original"));
+        ToggleTrim();
+    }
+
+    private void OpenVerticalMenu(FrameworkElement anchor)
+    {
+        if (_busy || !_opened) return;
+        var popup = new System.Windows.Controls.Primitives.Popup
+        {
+            PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Top, VerticalOffset = -6, StaysOpen = false,
+            AllowsTransparency = true, PopupAnimation = System.Windows.Controls.Primitives.PopupAnimation.Fade,
+        };
+        var sp = new StackPanel { Width = 250 };
+        void Option(string title, string hint, Exporter.Vertical mode)
+        {
+            var texts = new StackPanel { Margin = new Thickness(10, 8, 10, 8) };
+            texts.Children.Add(Ui.Text(title, "Body", 13.5));
+            texts.Children.Add(Ui.Text(hint, "Sub", 12));
+            var row = new Border { Child = texts, CornerRadius = new CornerRadius(10), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+            row.MouseEnter += (_, _) => row.Background = Ui.Brush("Surface2");
+            row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
+            row.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                popup.IsOpen = false;
+                double d = _duration.TotalSeconds;
+                double a = _trimMode ? _trimA * d : 0, b = _trimMode ? _trimB * d : 0;
+                RunExport(Lang.T("Export vertical en cours…"), (ff, enc, clip) => Exporter.MakeVertical(ff, enc, clip, a, b, mode),
+                    Lang.T("Version verticale prête, à côté de l'original"));
+            };
+            sp.Children.Add(row);
+        }
+        Option(Lang.T("Recadrer au centre"), Lang.T("Plein écran sur le téléphone, les côtés sont coupés."), Exporter.Vertical.Crop);
+        Option(Lang.T("Image entière"), Lang.T("Toute l'image, sur un fond flou."), Exporter.Vertical.Blur);
+        popup.Child = new Border
+        {
+            Background = Ui.Brush("Surface"), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(6), Child = sp, Margin = new Thickness(16),
+            Effect = new DropShadowEffect { BlurRadius = 20, ShadowDepth = 5, Opacity = 0.5, Color = Colors.Black },
+        };
+        popup.IsOpen = true;
+    }
+
+    /// <summary>Runs an export in the background; the new file shows up in the library next to the clip.</summary>
+    private void RunExport(string busy, Func<string, string, string, string> work, string done)
+    {
+        var svc = ClipService.Current;
+        if (_busy || svc?.FfmpegPath == null) return;
+        var mw = Window.GetWindow(this) as MainWindow;
+        mw?.ShowToast(busy, true);
+        _busy = true;
+        foreach (var b in _exportButtons) b.IsEnabled = false;
+        string ff = svc.FfmpegPath, enc = svc.Settings.Encoder, clip = _item.Path;
+        Task.Run(() => work(ff, enc, clip)).ContinueWith(t => Dispatcher.BeginInvoke(() =>
+        {
+            _busy = false;
+            foreach (var b in _exportButtons) b.IsEnabled = true;
+            if (t.IsFaulted) { mw?.ShowToast(t.Exception!.GetBaseException().Message, false); return; }
+            Sounds.Play(Sfx.Clip);
+            mw?.ShowToast(done, true);
+            ClipLibrary.NotifyChanged();
+        }));
     }
 
     // ---------------- full screen ----------------

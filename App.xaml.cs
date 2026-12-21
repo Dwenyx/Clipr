@@ -34,7 +34,7 @@ public partial class App : Application
     private void StartupCore(StartupEventArgs e)
     {
         DispatcherUnhandledException += (_, ex) => { Log.Write("UI exception: " + ex.Exception); ex.Handled = true; };
-        AppDomain.CurrentDomain.UnhandledException += (_, ex) => Log.Write("Unhandled: " + ex.ExceptionObject);
+        AppDomain.CurrentDomain.UnhandledException += (_, ex) => { Log.Write("Unhandled: " + ex.ExceptionObject); Report.MarkCrash(ex.ExceptionObject?.ToString() ?? ""); };
         Log.Write($"Clipr {Updater.Current} démarré ({Environment.OSVersion.VersionString})");
         var args = e.Args.Select(a => a.ToLowerInvariant()).ToHashSet();
         SmoothAnimations();
@@ -130,6 +130,13 @@ public partial class App : Application
         _tray.QuitRequested += Quit;
         _ = _svc.InitAsync();
         StartUpdateChecks();
+        if (Report.TakeCrashMark())
+        {
+            var svc = _svc;
+            Dispatcher.BeginInvoke(() => ToastWindow.Show("Clipr s'est fermé par erreur", "Clique pour envoyer le rapport et m'aider à corriger.", false,
+                () => { try { Report.Create(svc.Settings); } catch (Exception ex) { Log.Write("Report: " + ex.Message); } }),
+                System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        }
 
         splash?.Finish(() => { _opening = false; ShowMain(withSplash: false); });
     }

@@ -62,6 +62,14 @@ public sealed class AboutPage : UserControl
         updateLabel = (TextBlock)((StackPanel)check.Content).Children[^1];
         check.Margin = new Thickness(0, 0, 10, 0);
         tools.Children.Add(check);
+        var report = Ui.Button("Signaler un problème", "GhostButton", () =>
+        {
+            try { Report.Create(svc.Settings); }
+            catch (Exception ex) { Log.Write("Report: " + ex.Message); }
+        });
+        report.Margin = new Thickness(0, 0, 10, 0);
+        report.ToolTip = "Crée un petit zip (journal + infos du PC) sur ton bureau et ouvre la page pour l'envoyer.";
+        tools.Children.Add(report);
         tools.Children.Add(log);
         tools.Children.Add(uninstall);
         root.Children.Add(tools);

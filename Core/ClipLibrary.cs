@@ -179,6 +179,7 @@ public static class ClipLibrary
 
     /// <summary>Raised (UI thread) after a rename, a move, a folder change or a favorite toggle.</summary>
     public static event Action? Changed;
+    public static void NotifyChanged() => Changed?.Invoke();
 
     // ---------------- favorites ----------------
 
