@@ -74,7 +74,7 @@ public static class Ffmpeg
     public static bool IsInstalledLocally => File.Exists(LocalCopy);
 
     /// <summary>Runs ffmpeg to completion and returns (exit code, stderr).</summary>
-    public static (int code, string err) Run(string exe, string args, int timeoutMs)
+    public static (int code, string err) Run(string exe, string args, int timeoutMs, Action<string>? onOutput = null)
     {
         var psi = new ProcessStartInfo(exe, args)
         {
@@ -88,7 +88,7 @@ public static class Ffmpeg
         Job.Add(p);
         var err = new StringBuilder();
         p.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (err) err.AppendLine(e.Data); };
-        p.OutputDataReceived += (_, _) => { };
+        p.OutputDataReceived += (_, e) => { if (e.Data != null) onOutput?.Invoke(e.Data); };
         p.BeginErrorReadLine();
         p.BeginOutputReadLine();
         if (!p.WaitForExit(timeoutMs))

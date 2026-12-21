@@ -585,7 +585,7 @@ public sealed class ClipPreview : Grid
         double d = _duration.TotalSeconds;
         double a = _trimA * d, b = _trimB * d;
         if (_trimA <= 0.001 && _trimB >= 0.999) { ToggleTrim(); return; } // nothing cut
-        RunExport(Lang.T("Coupe en cours…"), (ff, enc, clip) => Exporter.Trim(ff, enc, clip, a, b),
+        RunExport(Lang.T("Coupe en cours…"), (ff, enc, clip, pr) => Exporter.Trim(ff, enc, clip, a, b, pr),
             Lang.T("Clip coupé : il est à côté de l'original"));
         ToggleTrim();
     }
@@ -612,8 +612,8 @@ public sealed class ClipPreview : Grid
                 e.Handled = true;
                 popup.IsOpen = false;
                 double d = _duration.TotalSeconds;
-                double a = _trimMode ? _trimA * d : 0, b = _trimMode ? _trimB * d : 0;
-                RunExport(Lang.T("Export vertical en cours…"), (ff, enc, clip) => Exporter.MakeVertical(ff, enc, clip, a, b, mode),
+                double a = _trimMode ? _trimA * d : 0, b = _trimMode ? _trimB * d : d;
+                RunExport(Lang.T("Export vertical en cours…"), (ff, enc, clip, pr) => Exporter.MakeVertical(ff, enc, clip, a, b, mode, pr),
                     Lang.T("Version verticale prête, à côté de l'original"));
             };
             sp.Children.Add(row);
@@ -629,24 +629,78 @@ public sealed class ClipPreview : Grid
         popup.IsOpen = true;
     }
 
-    /// <summary>Runs an export in the background; the new file shows up in the library next to the clip.</summary>
-    private void RunExport(string busy, Func<string, string, string, string> work, string done)
+    /// <summary>
+    /// Runs an export in the background with a loading layer over the video (spinning logo, bar and
+    /// percentage) until it is done; the new file then shows up in the library next to the clip.
+    /// </summary>
+    private void RunExport(string busy, Func<string, string, string, IProgress<double>, string> work, string done)
     {
         var svc = ClipService.Current;
         if (_busy || svc?.FfmpegPath == null) return;
         var mw = Window.GetWindow(this) as MainWindow;
-        mw?.ShowToast(busy, true);
         _busy = true;
+        if (_playing) Pause();
         foreach (var b in _exportButtons) b.IsEnabled = false;
+
+        // ---- loading layer ----
+        var fill = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Ui.Brush("Accent"), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+        var bar = new Grid { Width = 240, Margin = new Thickness(0, 18, 0, 0) };
+        bar.Children.Add(new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)) });
+        bar.Children.Add(fill);
+        var percent = new TextBlock { Text = "0 %", Foreground = Brushes.White, FontSize = 13, Opacity = 0.75, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
+        var title = new TextBlock { Text = busy, Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 16, 0, 0) };
+        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        var logo = Ui.Logo(46, spin: true);
+        logo.HorizontalAlignment = HorizontalAlignment.Center;
+        stack.Children.Add(logo);
+        stack.Children.Add(title);
+        stack.Children.Add(bar);
+        stack.Children.Add(percent);
+        var layer = new Border { Background = new SolidColorBrush(Color.FromArgb(0xC8, 0, 0, 0)), Child = stack, Opacity = 0, Cursor = Cursors.Wait };
+        layer.MouseLeftButtonUp += (_, e) => e.Handled = true; // no play/pause underneath
+        layer.MouseLeftButtonDown += (_, e) => e.Handled = true;
+        _video.Children.Add(layer);
+        Ui.Animate(layer, OpacityProperty, 1, 200);
+
+        double shown = 0;
+        var progress = new Progress<double>(v =>
+        {
+            if (v < shown) return;
+            shown = v;
+            Ui.Animate(fill, WidthProperty, 240 * v, 250);
+            percent.Text = $"{v * 100:0} %";
+        });
+
         string ff = svc.FfmpegPath, enc = svc.Settings.Encoder, clip = _item.Path;
-        Task.Run(() => work(ff, enc, clip)).ContinueWith(t => Dispatcher.BeginInvoke(() =>
+        Task.Run(() => work(ff, enc, clip, progress)).ContinueWith(t => Dispatcher.BeginInvoke(() =>
         {
             _busy = false;
             foreach (var b in _exportButtons) b.IsEnabled = true;
-            if (t.IsFaulted) { mw?.ShowToast(t.Exception!.GetBaseException().Message, false); return; }
+            if (t.IsFaulted)
+            {
+                Ui.Animate(layer, OpacityProperty, 0, 200, done: () => _video.Children.Remove(layer));
+                mw?.ShowToast(t.Exception!.GetBaseException().Message, false);
+                return;
+            }
+            // finish the bar, show a check for a moment, then fade away
+            Ui.Animate(fill, WidthProperty, 240, 200);
+            percent.Text = "100 %";
+            title.Text = Lang.T("Terminé");
+            stack.Children.Remove(logo);
+            var check = Ui.Icon("M5,12.5 L10,17 L19,7", 40, Ui.Brush("Accent"), 3);
+            check.HorizontalAlignment = HorizontalAlignment.Center;
+            stack.Children.Insert(0, check);
+            Ui.Pop(check, 1.25);
             Sounds.Play(Sfx.Clip);
             mw?.ShowToast(done, true);
             ClipLibrary.NotifyChanged();
+            var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+            wait.Tick += (_, _) =>
+            {
+                wait.Stop();
+                Ui.Animate(layer, OpacityProperty, 0, 250, done: () => _video.Children.Remove(layer));
+            };
+            wait.Start();
         }));
     }
 

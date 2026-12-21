@@ -329,6 +329,7 @@ public static class Lang
         ["Étoile"] = "Star",
         ["★ = écran principal."] = "★ = main screen.",
         ["Photo"] = "Photo",
+        ["Terminé"] = "Done",
         ["coupé"] = "cut",
         ["vertical"] = "vertical",
         ["Mettre en pause"] = "Pause",
