@@ -63,11 +63,11 @@ public sealed class ClipService : IDisposable
             _ffmpeg = Ffmpeg.Find();
             if (_ffmpeg == null)
             {
-                SetState(CaptureState.Downloading, "Téléchargement du moteur vidéo…");
+                SetState(CaptureState.Downloading, Lang.T("Téléchargement du moteur vidéo…"));
                 var progress = new Progress<(long done, long total)>(p =>
                 {
                     DownloadProgress = p.total > 0 ? (double)p.done / p.total : 0;
-                    SetState(CaptureState.Downloading, $"Téléchargement du moteur vidéo… {DownloadProgress:P0}");
+                    SetState(CaptureState.Downloading, Lang.F("Téléchargement du moteur vidéo… {0:P0}", DownloadProgress));
                 });
                 _ffmpeg = await Ffmpeg.DownloadAsync(progress, CancellationToken.None);
             }
@@ -75,7 +75,7 @@ public sealed class ClipService : IDisposable
             // No encoder yet, or stuck on the CPU one (e.g. after a driver or engine update): try the GPU again.
             if (string.IsNullOrEmpty(Settings.Encoder) || Settings.Encoder == "libx264" || Settings.CaptureApi == "gdi")
             {
-                SetState(CaptureState.Detecting, "Détection de ta carte graphique…");
+                SetState(CaptureState.Detecting, Lang.T("Détection de ta carte graphique…"));
                 var exe = _ffmpeg;
                 int monitor = Settings.MonitorIndex;
                 var (api, enc) = await Task.Run(() => Ffmpeg.DetectEncoder(exe, monitor));
@@ -83,8 +83,8 @@ public sealed class ClipService : IDisposable
                 Settings.CaptureApi = api == "" ? "dda" : api;
                 if (Settings.Encoder == "")
                 {
-                    SetState(CaptureState.Error, "Impossible de capturer l'écran.");
-                    RaiseError("Impossible de capturer l'écran. Le journal est dans " + Path.Combine(Log.Dir, "log.txt"));
+                    SetState(CaptureState.Error, Lang.T("Impossible de capturer l'écran."));
+                    RaiseError(Lang.T("Impossible de capturer l'écran. Le journal est dans ") + Path.Combine(Log.Dir, "log.txt"));
                     return;
                 }
                 Settings.Save();
@@ -96,8 +96,8 @@ public sealed class ClipService : IDisposable
         catch (Exception ex)
         {
             Log.Write("Init failed: " + ex);
-            SetState(CaptureState.Error, "Démarrage impossible.");
-            RaiseError("Démarrage impossible : " + ex.Message);
+            SetState(CaptureState.Error, Lang.T("Démarrage impossible."));
+            RaiseError(Lang.T("Démarrage impossible : ") + ex.Message);
         }
     }
 
@@ -122,7 +122,7 @@ public sealed class ClipService : IDisposable
                     _ = InitAsync();
                     return;
                 }
-                SetState(CaptureState.Error, "La capture s'est arrêtée, Clipr réessaie tout seul.");
+                SetState(CaptureState.Error, Lang.T("La capture s'est arrêtée, Clipr réessaie tout seul."));
                 // tell the user once, then keep trying quietly (lock screen, driver reset, game in exclusive mode…)
                 if (!_retrying) RaiseError(msg);
                 ScheduleRetry();
@@ -137,8 +137,8 @@ public sealed class ClipService : IDisposable
         catch (Exception ex)
         {
             Log.Write("Start failed: " + ex);
-            SetState(CaptureState.Error, "La capture n'a pas pu démarrer.");
-            RaiseError("La capture n'a pas pu démarrer : " + ex.Message);
+            SetState(CaptureState.Error, Lang.T("La capture n'a pas pu démarrer."));
+            RaiseError(Lang.T("La capture n'a pas pu démarrer : ") + ex.Message);
         }
     }
 
@@ -275,7 +275,7 @@ public sealed class ClipService : IDisposable
         }).ContinueWith(t => _ui.BeginInvoke(() =>
         {
             IsTakingShot = false;
-            if (t.IsFaulted) { RaiseError("Capture d'écran impossible : " + t.Exception!.GetBaseException().Message); return; }
+            if (t.IsFaulted) { RaiseError(Lang.T("Capture d'écran impossible : ") + t.Exception!.GetBaseException().Message); return; }
             Sounds.Play(Sfx.Shot);
             ShotSaved?.Invoke(t.Result);
         }));
@@ -371,11 +371,11 @@ public sealed class ClipService : IDisposable
     public void RegisterHotkey()
     {
         if (!_hotkey.Register(SaveId, Settings.Hotkey))
-            RaiseError($"Le raccourci {Settings.HotkeyToText(Settings.Hotkey)} est déjà utilisé par une autre app. Choisis-en un autre dans les paramètres.");
+            RaiseError(Lang.F("Le raccourci {0} est déjà utilisé par une autre app. Choisis-en un autre dans les paramètres.", Settings.HotkeyToText(Settings.Hotkey)));
         if (Settings.RecordHotkey != Settings.Hotkey && !_hotkey.Register(RecordId, Settings.RecordHotkey))
-            RaiseError($"Le raccourci {Settings.HotkeyToText(Settings.RecordHotkey)} est déjà utilisé par une autre app.");
+            RaiseError(Lang.F("Le raccourci {0} est déjà utilisé par une autre app.", Settings.HotkeyToText(Settings.RecordHotkey)));
         if (Settings.ShotHotkey != Settings.Hotkey && Settings.ShotHotkey != Settings.RecordHotkey && !_hotkey.Register(ShotId, Settings.ShotHotkey))
-            RaiseError($"Le raccourci {Settings.HotkeyToText(Settings.ShotHotkey)} est déjà utilisé par une autre app.");
+            RaiseError(Lang.F("Le raccourci {0} est déjà utilisé par une autre app.", Settings.HotkeyToText(Settings.ShotHotkey)));
     }
 
     private void SetState(CaptureState s, string detail)

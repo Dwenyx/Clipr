@@ -44,11 +44,17 @@ public partial class MainWindow : Window
             // a borderless maximized window spills a few pixels past the screen: keep content inside
             Root.Margin = max ? new Thickness(7) : new Thickness(0);
             MaxIcon.Data = Geometry.Parse(max ? "M2,0 L10,0 L10,8 M0,2 L8,2 L8,10 L0,10 Z" : "M0,0 L10,0 L10,10 L0,10 Z");
-            MaxButton.ToolTip = max ? "Restaurer" : "Agrandir";
+            MaxButton.ToolTip = max ? Lang.T("Restaurer") : Lang.T("Agrandir");
         };
         // icons as real geometries (a string in Tag is not converted by every binding)
         foreach (var nav in _nav)
+        {
             if (nav.Tag is string data) nav.Tag = Geometry.Parse(data);
+            if (nav.Content is string label) nav.Content = Lang.T(label);
+        }
+        MinButton.ToolTip = Lang.T("Réduire");
+        CloseButton.ToolTip = Lang.T("Fermer");
+        MaxButton.ToolTip = Lang.T("Agrandir");
         CloseButton.Click += (_, _) => Close();
         SourceInitialized += (_, _) => StyleWindowFrame();
 
@@ -223,7 +229,7 @@ public partial class MainWindow : Window
             if (!_recTimer.IsEnabled) _recTimer.Start();
             ChipText.Text = _svc.IsFinishingRecording ? "…" : Ui.FormatElapsed(_svc.RecordingElapsed);
             ChipText.Visibility = Visibility.Visible;
-            StatusChip.ToolTip = _svc.IsFinishingRecording ? "Finalisation de l'enregistrement…" : "Enregistrement en cours";
+            StatusChip.ToolTip = _svc.IsFinishingRecording ? Lang.T("Finalisation de l'enregistrement…") : "Enregistrement en cours";
             ChipText.Foreground = Ui.Brush("Text");
             ChipDot.Fill = Ui.Brush("Rec");
             StartChipPulse();
@@ -233,12 +239,12 @@ public partial class MainWindow : Window
         ChipText.Foreground = Ui.Brush("SubText");
         (string text, string brush, bool pulse) = _svc.State switch
         {
-            CaptureState.Recording => ("Capture en continu", "Accent", true),
+            CaptureState.Recording => (Lang.T("Capture en continu"), "Accent", true),
             CaptureState.Paused => ("En pause", "SubText", false),
-            CaptureState.Error => ("Capture arrêtée", "Accent", false),
-            CaptureState.Downloading => ("Téléchargement…", "SubText", true),
-            CaptureState.Detecting => ("Détection…", "SubText", true),
-            _ => ("Démarrage…", "SubText", true),
+            CaptureState.Error => (Lang.T("Capture arrêtée"), "Accent", false),
+            CaptureState.Downloading => (Lang.T("Téléchargement…"), "SubText", true),
+            CaptureState.Detecting => (Lang.T("Détection…"), "SubText", true),
+            _ => (Lang.T("Démarrage…"), "SubText", true),
         };
         ChipText.Visibility = Visibility.Collapsed;
         StatusChip.ToolTip = text;
@@ -266,9 +272,9 @@ public partial class MainWindow : Window
     }
 
     private void OnClipSaved(string path, bool recording) =>
-        ShowToast((recording ? "Enregistrement sauvegardé" : "Clip sauvegardé") + " · " + System.IO.Path.GetFileNameWithoutExtension(path), true);
+        ShowToast((recording ? Lang.T("Enregistrement sauvegardé") : Lang.T("Clip sauvegardé")) + " · " + System.IO.Path.GetFileNameWithoutExtension(path), true);
 
-    private void OnShotSaved(string path) => ShowToast("Capture d'écran sauvegardée", true);
+    private void OnShotSaved(string path) => ShowToast(Lang.T("Capture d'écran sauvegardée"), true);
 
     private void OnError(string msg) => ShowToast(msg, false);
 

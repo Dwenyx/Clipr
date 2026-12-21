@@ -11,7 +11,7 @@ public sealed class UninstallWindow : Window
 {
     public UninstallWindow()
     {
-        Title = "Désinstaller Clipr";
+        Title = Lang.T("Désinstaller Clipr");
         Width = 440; SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -20,19 +20,19 @@ public sealed class UninstallWindow : Window
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 30, GlassFrameThickness = new Thickness(0), ResizeBorderThickness = new Thickness(0) });
 
         var sp = new StackPanel { Margin = new Thickness(34, 34, 34, 28) };
-        var h = Ui.Text("Désinstaller Clipr ?", "H1");
+        var h = Ui.Text(Lang.T("Désinstaller Clipr ?"), "H1");
         h.FontSize = 24;
         sp.Children.Add(h);
-        var t = Ui.Text("L'app, ses réglages et son moteur vidéo seront supprimés. Tes clips restent dans ton dossier Vidéos.", "Sub", 14);
+        var t = Ui.Text(Lang.T("L'app, ses réglages et son moteur vidéo seront supprimés. Tes clips restent dans ton dossier Vidéos."), "Sub", 14);
         t.Margin = new Thickness(0, 10, 0, 0);
         sp.Children.Add(t);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 26, 0, 0) };
         var cancel = Ui.Button("Garder Clipr", "GhostButton", Close);
-        var go = Ui.Button("Désinstaller", "PrimaryButton", () =>
+        var go = Ui.Button(Lang.T("Désinstaller"), "PrimaryButton", () =>
         {
             Installer.Uninstall();
             sp.Children.Clear();
-            var done = Ui.Text("Clipr a été désinstallé. À bientôt !", "Body", 15);
+            var done = Ui.Text(Lang.T("Clipr a été désinstallé. À bientôt !"), "Body", 15);
             sp.Children.Add(done);
             Ui.Enter(done);
             var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.6) };

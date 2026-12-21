@@ -40,6 +40,8 @@ public sealed class Settings
     public bool Animations { get; set; } = true;
     /// <summary>Clips and captures go in a folder named after the game being played.</summary>
     public bool SortByGame { get; set; } = true;
+    /// <summary>"" = like Windows, "fr" or "en".</summary>
+    public string Language { get; set; } = "";
     /// <summary>Encoder found by auto-detection (h264_nvenc, h264_amf, h264_qsv or libx264). Empty = not detected yet.</summary>
     public string Encoder { get; set; } = "";
     /// <summary>"dda" (GPU capture) or "gdi" (plain desktop copy, fallback). Found with the encoder.</summary>

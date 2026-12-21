@@ -59,7 +59,7 @@ public sealed class HomePage : UserControl
         _progress.Foreground = Ui.Brush("Accent");
         _progress.Background = Ui.Brush("Surface3");
         statusText.Children.Add(_progress);
-        _pause = Ui.IconButton(PauseIcon, "Pause", () =>
+        _pause = Ui.IconButton(PauseIcon, Lang.T("Pause"), () =>
         {
             if (_svc.State == CaptureState.Error) _svc.RetryNow();
             else _svc.SetPaused(_svc.State != CaptureState.Paused);
@@ -70,15 +70,15 @@ public sealed class HomePage : UserControl
         header.Children.Add(statusText);
 
         // ---------- the three actions ----------
-        _clip = new Tile(ClipIcon, "Accent", "Clip", () => _svc.SaveClip());
-        _rec = new Tile("M12,6.5 A5.5,5.5 0 1 1 11.99,6.5 Z", "Rec", "Enregistrer", () => _svc.ToggleRecording(), filledIcon: true);
-        _shot = new Tile(ClipCard.ShotIcon, "Text", "Capture d'écran", () => _svc.TakeScreenshot());
+        _clip = new Tile(ClipIcon, "Accent", Lang.T("Clip"), () => _svc.SaveClip());
+        _rec = new Tile("M12,6.5 A5.5,5.5 0 1 1 11.99,6.5 Z", "Rec", Lang.T("Enregistrer"), () => _svc.ToggleRecording(), filledIcon: true);
+        _shot = new Tile(ClipCard.ShotIcon, "Text", Lang.T("Capture d'écran"), () => _svc.TakeScreenshot());
 
         // duration of the clip: a small chip in the corner of its tile, opens a short list
         var chip = new Border
         {
             CornerRadius = new CornerRadius(9), Background = Ui.Brush("Surface3"), Padding = new Thickness(9, 4, 7, 4), Cursor = Cursors.Hand,
-            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, ToolTip = "Durée du clip",
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, ToolTip = Lang.T("Durée du clip"),
         };
         var chipRow = new StackPanel { Orientation = Orientation.Horizontal };
         _durationChip.Foreground = Ui.Brush("Text");
@@ -99,13 +99,13 @@ public sealed class HomePage : UserControl
 
         // ---------- recent ----------
         var recentHeader = new DockPanel { Margin = new Thickness(0, 30, 0, 0) };
-        var seeAll = new TextBlock { Text = "Tout voir  →", Foreground = Ui.Brush("SubText"), FontSize = 13, Cursor = Cursors.Hand };
+        var seeAll = new TextBlock { Text = Lang.T("Tout voir  →"), Foreground = Ui.Brush("SubText"), FontSize = 13, Cursor = Cursors.Hand };
         seeAll.MouseEnter += (_, _) => seeAll.Foreground = Ui.Brush("Text");
         seeAll.MouseLeave += (_, _) => seeAll.Foreground = Ui.Brush("SubText");
         seeAll.MouseLeftButtonUp += (_, _) => _navigate(1);
         DockPanel.SetDock(seeAll, Dock.Right);
         recentHeader.Children.Add(seeAll);
-        var h2 = Ui.Text("RÉCENTS", "H2");
+        var h2 = Ui.Text(Lang.T("RÉCENTS"), "H2");
         h2.Margin = new Thickness(4, 0, 0, 0);
         recentHeader.Children.Add(h2);
         _recentSection.Children.Add(recentHeader);
@@ -320,7 +320,7 @@ public sealed class HomePage : UserControl
     private void UpdateTimer()
     {
         if (!_svc.IsRecording) { _tick.Stop(); return; }
-        _rec.Title.Text = "Arrêter · " + Ui.FormatElapsed(_svc.RecordingElapsed);
+        _rec.Title.Text = Lang.T("Arrêter · ") + Ui.FormatElapsed(_svc.RecordingElapsed);
     }
 
     private void Refresh()
@@ -330,16 +330,16 @@ public sealed class HomePage : UserControl
         bool recFree = _svc.IsRecording || _svc.IsFinishingRecording;
 
         (_title.Text, _subtitle.Text) = recFree
-            ? (_svc.IsFinishingRecording ? "Finalisation…" : "Enregistrement en cours",
-               _svc.IsFinishingRecording ? "Ton enregistrement est en train d'être sauvegardé." : "Clique sur Arrêter quand tu as fini.")
+            ? (_svc.IsFinishingRecording ? Lang.T("Finalisation…") : "Enregistrement en cours",
+               _svc.IsFinishingRecording ? Lang.T("Ton enregistrement est en train d'être sauvegardé.") : Lang.T("Clique sur Arrêter quand tu as fini."))
             : _svc.State switch
             {
-                CaptureState.Recording => ("Prêt", $"Les {DurationText(s.ClipSeconds)} qui viennent de se passer sont toujours gardées."),
-                CaptureState.Paused => ("En pause", "Rien n'est gardé en mémoire. Reprends quand tu veux."),
-                CaptureState.Downloading => ("Presque prêt…", _svc.StatusDetail),
-                CaptureState.Detecting => ("Presque prêt…", _svc.StatusDetail),
-                CaptureState.Error => ("Petit souci", _svc.StatusDetail + " Tu peux aussi cliquer sur Relancer."),
-                _ => ("Démarrage…", "Clipr se prépare."),
+                CaptureState.Recording => (Lang.T("Prêt"), Lang.F("Les {0} qui viennent de se passer sont toujours gardées.", DurationText(s.ClipSeconds))),
+                CaptureState.Paused => ("En pause", Lang.T("Rien n'est gardé en mémoire. Reprends quand tu veux.")),
+                CaptureState.Downloading => (Lang.T("Presque prêt…"), _svc.StatusDetail),
+                CaptureState.Detecting => (Lang.T("Presque prêt…"), _svc.StatusDetail),
+                CaptureState.Error => ("Petit souci", _svc.StatusDetail + Lang.T(" Tu peux aussi cliquer sur Relancer.")),
+                _ => (Lang.T("Démarrage…"), Lang.T("Clipr se prépare.")),
             };
         _progress.Visibility = _svc.State == CaptureState.Downloading ? Visibility.Visible : Visibility.Collapsed;
         _progress.Value = _svc.DownloadProgress;
@@ -349,13 +349,13 @@ public sealed class HomePage : UserControl
         bool paused = _svc.State == CaptureState.Paused;
         bool error = _svc.State == CaptureState.Error;
         _pause.Visibility = (rec || paused || error) && !recFree ? Visibility.Visible : Visibility.Collapsed;
-        SetIconButton(_pause, error ? RetryIcon : paused ? PlayIcon : PauseIcon, error ? "Relancer" : paused ? "Reprendre" : "Pause");
+        SetIconButton(_pause, error ? RetryIcon : paused ? PlayIcon : PauseIcon, error ? Lang.T("Relancer") : paused ? Lang.T("Reprendre") : Lang.T("Pause"));
 
         // clip
         _durationChip.Text = DurationText(s.ClipSeconds);
         if (!_flashing && !_svc.IsSaving)
-            _clip.Sub.Text = s.ClipSeconds < 60 ? $"Sauve les {s.ClipSeconds} dernières secondes."
-                : s.ClipSeconds == 60 ? "Sauve la dernière minute." : $"Sauve les {s.ClipSeconds / 60} dernières minutes.";
+            _clip.Sub.Text = s.ClipSeconds < 60 ? Lang.F("Sauve les {0} dernières secondes.", s.ClipSeconds)
+                : s.ClipSeconds == 60 ? Lang.T("Sauve la dernière minute.") : Lang.F("Sauve les {0} dernières minutes.", s.ClipSeconds / 60);
         _clip.Key.Text = Ui.HotkeyText(s);
         _clip.SetEnabled(rec && !recFree);
 
@@ -364,7 +364,7 @@ public sealed class HomePage : UserControl
         _rec.SetEnabled(rec && !_svc.IsFinishingRecording);
         if (_svc.IsRecording)
         {
-            _rec.Sub.Text = "Clique pour arrêter et sauvegarder.";
+            _rec.Sub.Text = Lang.T("Clique pour arrêter et sauvegarder.");
             if (!_tick.IsEnabled) _tick.Start();
             UpdateTimer();
             _rec.Title.Foreground = Ui.Brush("Rec");
@@ -373,16 +373,16 @@ public sealed class HomePage : UserControl
         else
         {
             _tick.Stop();
-            _rec.Title.Text = _svc.IsFinishingRecording ? "Finalisation…" : "Enregistrer";
+            _rec.Title.Text = _svc.IsFinishingRecording ? Lang.T("Finalisation…") : Lang.T("Enregistrer");
             _rec.Title.Foreground = Ui.Brush("Text");
-            _rec.Sub.Text = "Filme librement jusqu'à ce que tu arrêtes.";
+            _rec.Sub.Text = Lang.T("Filme librement jusqu'à ce que tu arrêtes.");
             _rec.Icon.Data = Geometry.Parse("M12,6.5 A5.5,5.5 0 1 1 11.99,6.5 Z");
         }
         if (_rec.Ring != _svc.IsRecording) { _rec.SetRing(_svc.IsRecording); Ui.Pop(_rec.Badge, _svc.IsRecording ? 0.8 : 1.15); }
 
         // screenshot (works even when the capture is paused)
         _shot.Key.Text = Settings.HotkeyToText(s.ShotHotkey);
-        _shot.Sub.Text = "Une image de ton écran, en un clic.";
+        _shot.Sub.Text = Lang.T("Une image de ton écran, en un clic.");
     }
 
     private static void SetIconButton(Border b, string icon, string label)
@@ -416,7 +416,7 @@ public sealed class HomePage : UserControl
 
     private void OnSaveStarted()
     {
-        _clip.Sub.Text = "Sauvegarde…";
+        _clip.Sub.Text = Lang.T("Sauvegarde…");
         var st = new ScaleTransform(1, 1);
         _clip.Icon.RenderTransform = st;
         var a = new DoubleAnimation(1, 0.8, TimeSpan.FromMilliseconds(380)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() };
@@ -430,13 +430,13 @@ public sealed class HomePage : UserControl
         LoadRecent();
         if (recording) { Ui.Pop(_rec.Badge, 1.2); return; }
         _clip.Icon.RenderTransform = new ScaleTransform(1, 1);
-        Confirm(_clip, "Clip sauvegardé !");
+        Confirm(_clip, Lang.T("Clip sauvegardé !"));
     }
 
     private void OnShot(string path)
     {
         _shot.DoFlash();
-        Confirm(_shot, "Capture sauvegardée !");
+        Confirm(_shot, Lang.T("Capture sauvegardée !"));
         _recentDirty = true;
         LoadRecent();
     }
@@ -482,7 +482,7 @@ public sealed class HomePage : UserControl
         _recent.Children.Clear();
         if (clips.Count == 0)
         {
-            var empty = Ui.Text($"Tes clips apparaîtront ici. Essaie {Ui.HotkeyText(_svc.Settings)} en jeu !", "Sub");
+            var empty = Ui.Text(Lang.F("Tes clips apparaîtront ici. Essaie {0} en jeu !", Ui.HotkeyText(_svc.Settings)), "Sub");
             empty.Margin = new Thickness(4, 0, 0, 0);
             _recent.Children.Add(empty);
             return;

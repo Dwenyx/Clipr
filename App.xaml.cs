@@ -26,7 +26,7 @@ public partial class App : Application
     private void Fatal(Exception ex)
     {
         Log.Write("Startup failed: " + ex);
-        try { MessageBox.Show("Clipr n'a pas pu démarrer.\n\n" + ex.Message + "\n\nDétails dans %LOCALAPPDATA%\\Clipr\\log.txt", "Clipr", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
+        try { MessageBox.Show(Lang.T("Clipr n'a pas pu démarrer.\n\n") + ex.Message + "\n\nDétails dans %LOCALAPPDATA%\\Clipr\\log.txt", "Clipr", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
         try { _tray?.Dispose(); _svc?.Dispose(); } catch { }
         Shutdown(1);
     }
@@ -40,6 +40,7 @@ public partial class App : Application
         SmoothAnimations();
         var startSettings = Settings.Load();
         Ui.AnimationsEnabled = startSettings.Animations;
+        Lang.Set(startSettings.Language);
         Sounds.Configure(startSettings);
         Theme.Apply(startSettings);
 
@@ -106,20 +107,20 @@ public partial class App : Application
         _svc.ClipSaved += (path, recording) =>
         {
             if (_svc.Settings.ShowOverlay && (_window == null || !_window.IsActive))
-                ToastWindow.Show(recording ? "Enregistrement sauvegardé" : "Clip sauvegardé",
+                ToastWindow.Show(recording ? Lang.T("Enregistrement sauvegardé") : Lang.T("Clip sauvegardé"),
                     Where(path), true,
                     () => Process.Start("explorer.exe", $"/select,\"{path}\""));
         };
         _svc.ShotSaved += path =>
         {
             if (_svc.Settings.ShowOverlay && (_window == null || !_window.IsActive))
-                ToastWindow.Show("Capture d'écran sauvegardée", Where(path), true,
+                ToastWindow.Show(Lang.T("Capture d'écran sauvegardée"), Where(path), true,
                     () => Process.Start("explorer.exe", $"/select,\"{path}\""));
         };
         _svc.RecordingChanged += () =>
         {
             if (_svc.IsRecording && _svc.Settings.ShowOverlay && (_window == null || !_window.IsActive))
-                ToastWindow.Show("Enregistrement lancé", $"{Settings.HotkeyToText(_svc.Settings.RecordHotkey)} pour arrêter", true, rec: true);
+                ToastWindow.Show(Lang.T("Enregistrement lancé"), Lang.F("{0} pour arrêter", Settings.HotkeyToText(_svc.Settings.RecordHotkey)), true, rec: true);
         };
         _svc.ErrorRaised += msg =>
         {
@@ -133,7 +134,7 @@ public partial class App : Application
         if (Report.TakeCrashMark())
         {
             var svc = _svc;
-            Dispatcher.BeginInvoke(() => ToastWindow.Show("Clipr s'est fermé par erreur", "Clique pour envoyer le rapport et m'aider à corriger.", false,
+            Dispatcher.BeginInvoke(() => ToastWindow.Show(Lang.T("Clipr s'est fermé par erreur"), Lang.T("Clique pour envoyer le rapport et m'aider à corriger."), false,
                 () => { try { Report.Create(svc.Settings); } catch (Exception ex) { Log.Write("Report: " + ex.Message); } }),
                 System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
@@ -177,11 +178,11 @@ public partial class App : Application
         w.Closed += (_, _) =>
         {
             if (_window == w) _window = null;
-            if (_svc!.Settings.CloseHintShown) return;
+            if (_reopening || _svc!.Settings.CloseHintShown) return;
             _svc.Settings.CloseHintShown = true;
             _svc.Settings.Save();
-            ToastWindow.Show("Clipr continue en arrière-plan",
-                $"{Settings.HotkeyToText(_svc.Settings.Hotkey)} pour sauver un clip. L'icône est près de l'horloge.", true);
+            ToastWindow.Show(Lang.T("Clipr continue en arrière-plan"),
+                Lang.F("{0} pour sauver un clip. L'icône est près de l'horloge.", Settings.HotkeyToText(_svc.Settings.Hotkey)), true);
         };
         return w;
     }
@@ -209,7 +210,23 @@ public partial class App : Application
         _window.Activate();
     }
 
-    private bool _opening;
+    private bool _opening, _reopening;
+
+    /// <summary>Rebuilds the main window in place (after a language change), on the given page.</summary>
+    public void ReopenMain(int page)
+    {
+        var old = _window;
+        if (old == null || _svc == null) return;
+        var w = CreateWindow(page);
+        w.WindowStartupLocation = WindowStartupLocation.Manual;
+        w.Left = old.Left; w.Top = old.Top; w.Width = old.Width; w.Height = old.Height;
+        _window = w;
+        w.Show();
+        if (old.WindowState == WindowState.Maximized) w.WindowState = WindowState.Maximized;
+        _reopening = true;
+        try { old.Close(); } finally { _reopening = false; }
+        _tray?.Refresh();
+    }
 
     // ---------------- Updates ----------------
 
@@ -233,7 +250,7 @@ public partial class App : Application
         {
             UpdateFound?.Invoke();
             if (_window == null && silent)
-                ToastWindow.Show("Mise à jour disponible", $"Clipr {r.Version} est prêt. Clique pour l'installer.", true, () => ShowMain());
+                ToastWindow.Show(Lang.T("Mise à jour disponible"), Lang.F("Clipr {0} est prêt. Clique pour l'installer.", r.Version), true, () => ShowMain());
         }
         return true;
     }

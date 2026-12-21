@@ -40,7 +40,7 @@ public sealed class ConfirmDialog : Grid
         var m = Ui.Text(message, "Sub", 13.5);
         m.TextWrapping = TextWrapping.Wrap;
 
-        var cancel = Ui.Button("Annuler", "GhostButton", () => Close(false));
+        var cancel = Ui.Button(Lang.T("Annuler"), "GhostButton", () => Close(false));
         var yes = Ui.Button(confirmText, "PrimaryButton", () => Close(true));
         yes.Foreground = Brushes.White;
         yes.Loaded += (_, _) => { if (yes.Template.FindName("Bd", yes) is Border bd) bd.Background = Ui.Brush("Rec"); };

@@ -30,7 +30,7 @@ public sealed class UpdateCard : Border
         var title = Ui.Text($"Version {release.Version} disponible", "Body", 13.5);
         title.FontWeight = FontWeights.SemiBold;
         sp.Children.Add(title);
-        _sub = Ui.Text("Installe-la en un clic, Clipr redémarre tout seul.", "Sub", 12);
+        _sub = Ui.Text(Lang.T("Installe-la en un clic, Clipr redémarre tout seul."), "Sub", 12);
         _sub.Margin = new Thickness(0, 3, 0, 10);
         sp.Children.Add(_sub);
 
@@ -40,7 +40,7 @@ public sealed class UpdateCard : Border
         _track.Children.Add(_bar);
         sp.Children.Add(_track);
 
-        _button = Ui.Button("Mettre à jour", "PrimaryButton", Start);
+        _button = Ui.Button(Lang.T("Mettre à jour"), "PrimaryButton", Start);
         _button.Padding = new Thickness(14, 7, 14, 7);
         _button.HorizontalAlignment = HorizontalAlignment.Stretch;
         sp.Children.Add(_button);
@@ -54,24 +54,24 @@ public sealed class UpdateCard : Border
         if (_busy) return;
         if (_svc.IsRecording || _svc.IsFinishingRecording)
         {
-            _sub.Text = "Termine ton enregistrement avant de mettre à jour.";
+            _sub.Text = Lang.T("Termine ton enregistrement avant de mettre à jour.");
             Ui.Pop(_sub, 1.05);
             return;
         }
         _busy = true;
         _button.IsEnabled = false;
         _track.Visibility = Visibility.Visible;
-        _sub.Text = "Téléchargement…";
+        _sub.Text = Lang.T("Téléchargement…");
         try
         {
             var progress = new Progress<double>(p =>
             {
                 double w = Math.Max(0, _track.ActualWidth * p);
                 Ui.Animate(_bar, WidthProperty, w, 150);
-                _sub.Text = $"Téléchargement… {p:P0}";
+                _sub.Text = Lang.F("Téléchargement… {0:P0}", p);
             });
             var path = await Updater.DownloadAsync(_release, progress, CancellationToken.None);
-            _sub.Text = "Installation…";
+            _sub.Text = Lang.T("Installation…");
             Sounds.Play(Sfx.Done);
             await Task.Delay(500);
             Updater.Launch(path);
@@ -81,7 +81,7 @@ public sealed class UpdateCard : Border
         {
             Log.Write("Update failed: " + ex);
             Sounds.Play(Sfx.Error);
-            _sub.Text = "Échec du téléchargement. Réessaie.";
+            _sub.Text = Lang.T("Échec du téléchargement. Réessaie.");
             _button.IsEnabled = true;
             _busy = false;
         }

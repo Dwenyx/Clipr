@@ -30,10 +30,10 @@ public sealed class SetupWindow : Window
 
     private static readonly (Installer.Step step, string label, double weight)[] Plan =
     {
-        (Installer.Step.Copy, "Installation de Clipr", 0.40),
-        (Installer.Step.Download, "Installation du moteur vidéo", 0.45),
-        (Installer.Step.Detect, "Détection de ta carte graphique", 0.12),
-        (Installer.Step.Finish, "Raccourcis et finitions", 0.03),
+        (Installer.Step.Copy, Lang.T("Installation de Clipr"), 0.40),
+        (Installer.Step.Download, Lang.T("Installation du moteur vidéo"), 0.45),
+        (Installer.Step.Detect, Lang.T("Détection de ta carte graphique"), 0.12),
+        (Installer.Step.Finish, Lang.T("Raccourcis et finitions"), 0.03),
     };
 
     private readonly bool _auto;
@@ -49,7 +49,7 @@ public sealed class SetupWindow : Window
             try { _startup = Settings.StartWithWindows; } catch { }
         }
         _dir = Installer.InstalledDir ?? Installer.DefaultDir;
-        Title = "Installation de Clipr";
+        Title = Lang.T("Installation de Clipr");
         Width = 560; Height = 440;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -105,18 +105,18 @@ public sealed class SetupWindow : Window
     {
         var sp = new StackPanel { Margin = new Thickness(44, 46, 44, 30) };
         sp.Children.Add(Ui.Logo(72, animate: true));
-        var h = Ui.Text(_update ? "Mettre Clipr à jour" : "Installer Clipr", "H1");
+        var h = Ui.Text(_update ? Lang.T("Mettre Clipr à jour") : Lang.T("Installer Clipr"), "H1");
         h.Margin = new Thickness(0, 22, 0, 6);
         sp.Children.Add(h);
-        sp.Children.Add(Ui.Text("Enregistre tes meilleurs moments, sans ralentir ton PC.", "Sub", 14));
+        sp.Children.Add(Ui.Text(Lang.T("Enregistre tes meilleurs moments, sans ralentir ton PC."), "Sub", 14));
 
         var opts = new StackPanel { Margin = new Thickness(0, 26, 0, 0) };
         var folderText = Ui.Text(_dir, "Sub", 12.5);
         folderText.TextTrimming = TextTrimming.CharacterEllipsis;
         folderText.TextWrapping = TextWrapping.NoWrap;
-        var change = Ui.Button("Changer", "GhostButton", () =>
+        var change = Ui.Button(Lang.T("Changer"), "GhostButton", () =>
         {
-            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Où installer Clipr ?" };
+            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = Lang.T("Où installer Clipr ?") };
             if (dlg.ShowDialog(this) == true)
             {
                 _dir = Installer.NormalizeDir(dlg.FolderName);
@@ -132,11 +132,11 @@ public sealed class SetupWindow : Window
         ft.Children.Add(folderText);
         folderRow.Children.Add(ft);
         if (!_update) opts.Children.Add(folderRow);
-        opts.Children.Add(SwitchRow("Raccourci sur le bureau", _desktop, v => _desktop = v));
-        opts.Children.Add(SwitchRow("Lancer avec Windows", _startup, v => _startup = v));
+        opts.Children.Add(SwitchRow(Lang.T("Raccourci sur le bureau"), _desktop, v => _desktop = v));
+        opts.Children.Add(SwitchRow(Lang.T("Lancer avec Windows"), _startup, v => _startup = v));
         sp.Children.Add(opts);
 
-        var go = Ui.Button(_update ? "Mettre à jour" : "Installer", "PrimaryButton", StartInstall);
+        var go = Ui.Button(_update ? Lang.T("Mettre à jour") : Lang.T("Installer"), "PrimaryButton", StartInstall);
         go.HorizontalAlignment = HorizontalAlignment.Right;
         go.Margin = new Thickness(0, 24, 0, 0);
         go.MinWidth = 150;
@@ -176,7 +176,7 @@ public sealed class SetupWindow : Window
         grid.Children.Add(ring);
 
         var list = new StackPanel { Margin = new Thickness(36, 0, 0, 0) };
-        var h = Ui.Text(_update ? "Mise à jour…" : "Installation…", "H1");
+        var h = Ui.Text(_update ? Lang.T("Mise à jour…") : Lang.T("Installation…"), "H1");
         h.FontSize = 24;
         h.Margin = new Thickness(0, 0, 0, 18);
         list.Children.Add(h);
@@ -279,12 +279,12 @@ public sealed class SetupWindow : Window
         Ui.Pop(badge, 0.4);
         Ui.Animate(check, Shape.StrokeDashOffsetProperty, 0, 520, Ui.Out, 260, 10);
 
-        var h = Ui.Text(_update ? "Clipr est à jour !" : "Clipr est installé !", "H1");
+        var h = Ui.Text(_update ? Lang.T("Clipr est à jour !") : Lang.T("Clipr est installé !"), "H1");
         h.HorizontalAlignment = HorizontalAlignment.Center;
         h.Margin = new Thickness(0, 26, 0, 8);
         sp.Children.Add(h);
         var s = Settings.Load();
-        var tip = Ui.Text($"En jeu, appuie sur {Settings.HotkeyToText(s.Hotkey)} pour sauver les {s.ClipSeconds} dernières secondes.", "Sub", 14);
+        var tip = Ui.Text(Lang.F("En jeu, appuie sur {0} pour sauver les {1} dernières secondes.", Settings.HotkeyToText(s.Hotkey), s.ClipSeconds), "Sub", 14);
         tip.TextAlignment = TextAlignment.Center;
         tip.MaxWidth = 380;
         sp.Children.Add(tip);
@@ -300,16 +300,16 @@ public sealed class SetupWindow : Window
     private FrameworkElement ErrorPage(string message)
     {
         var sp = new StackPanel { Margin = new Thickness(44, 60, 44, 30) };
-        var h = Ui.Text("Oups, l'installation a échoué", "H1");
+        var h = Ui.Text(Lang.T("Oups, l'installation a échoué"), "H1");
         h.FontSize = 24;
         sp.Children.Add(h);
         var m = Ui.Text(message, "Sub", 14);
         m.Margin = new Thickness(0, 10, 0, 0);
         sp.Children.Add(m);
-        var hint = Ui.Text("Réessaie, et si ça recommence envoie-moi le journal : " + System.IO.Path.Combine(Log.Dir, "log.txt"), "Sub", 12.5);
+        var hint = Ui.Text(Lang.T("Réessaie, et si ça recommence envoie-moi le journal : ") + System.IO.Path.Combine(Log.Dir, "log.txt"), "Sub", 12.5);
         hint.Margin = new Thickness(0, 14, 0, 0);
         sp.Children.Add(hint);
-        var retry = Ui.Button("Réessayer", "PrimaryButton", () => { _steps.Clear(); _shown = _target = 0; StartInstall(); });
+        var retry = Ui.Button(Lang.T("Réessayer"), "PrimaryButton", () => { _steps.Clear(); _shown = _target = 0; StartInstall(); });
         retry.HorizontalAlignment = HorizontalAlignment.Left;
         retry.Margin = new Thickness(0, 26, 0, 0);
         sp.Children.Add(retry);

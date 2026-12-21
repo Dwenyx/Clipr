@@ -328,5 +328,13 @@ public static class Lang
         ["Épée"] = "Sword",
         ["Étoile"] = "Star",
         ["★ = écran principal."] = "★ = main screen.",
+        ["Photo"] = "Photo",
+        ["coupé"] = "cut",
+        ["vertical"] = "vertical",
+        ["Mettre en pause"] = "Pause",
+        ["Amis"] = "Friends",
+        ["Langue"] = "Language",
+        ["Automatique"] = "Automatic",
+        ["La fenêtre se rouvre dans la nouvelle langue."] = "The window reopens in the new language.",
     };
 }

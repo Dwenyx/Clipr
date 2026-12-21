@@ -22,11 +22,11 @@ public static class Exporter
 
     /// <summary>Keeps only [start, end] of a clip, frame-accurate, every audio track kept. Returns the new file.</summary>
     public static string Trim(string ffmpeg, string encoder, string clip, double start, double end) =>
-        Run(ffmpeg, encoder, clip, Next(clip, "coupé"), start, end, enc => $"[0:v]format={PixFmt(enc)}[v]", allAudio: true, fpsMax: false);
+        Run(ffmpeg, encoder, clip, Next(clip, Lang.T("coupé")), start, end, enc => $"[0:v]format={PixFmt(enc)}[v]", allAudio: true, fpsMax: false);
 
     /// <summary>9:16 version, 1080x1920, at most 60 images/s: centre crop, or the whole picture over a blurred copy.</summary>
     public static string MakeVertical(string ffmpeg, string encoder, string clip, double start, double end, Vertical mode) =>
-        Run(ffmpeg, encoder, clip, Next(clip, "vertical"), start, end, enc => mode == Vertical.Crop
+        Run(ffmpeg, encoder, clip, Next(clip, Lang.T("vertical")), start, end, enc => mode == Vertical.Crop
             ? $"[0:v]crop=trunc(ih*9/16/2)*2:ih,scale=1080:1920:flags=lanczos,setsar=1,format={PixFmt(enc)}[v]"
             : "[0:v]split[a][b];[a]scale=540:960:force_original_aspect_ratio=increase,crop=540:960,boxblur=12:2,eq=brightness=-0.08,scale=1080:1920[bg];" +
               $"[b]scale=1080:-2:flags=lanczos[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,format={PixFmt(enc)}[v]",

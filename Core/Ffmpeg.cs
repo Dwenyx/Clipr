@@ -134,8 +134,8 @@ public static class Ffmpeg
         "h264_nvenc" => "NVIDIA (NVENC)",
         "h264_amf" => "AMD (AMF)",
         "h264_qsv" => "Intel (Quick Sync)",
-        "libx264" => "Processeur (x264, plus gourmand)",
-        _ => "non détecté",
+        "libx264" => Lang.T("Processeur (x264, plus gourmand)"),
+        _ => Lang.T("non détecté"),
     };
 
     /// <summary>Filter chain that turns ddagrab's GPU frames into what the encoder accepts.</summary>

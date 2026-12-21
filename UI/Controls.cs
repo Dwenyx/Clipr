@@ -28,7 +28,7 @@ public sealed class SwatchPicker : StackPanel
             var dotScale = new ScaleTransform(1, 1);
             dot.RenderTransformOrigin = new Point(0.5, 0.5);
             dot.RenderTransform = dotScale;
-            var cell = new Grid { Width = 34, Height = 34, Margin = new Thickness(0, 0, 6, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = o.Name };
+            var cell = new Grid { Width = 34, Height = 34, Margin = new Thickness(0, 0, 6, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = Lang.T(o.Name) };
             cell.Children.Add(ring);
             cell.Children.Add(dot);
             cell.MouseEnter += (_, _) => { Ui.Animate(dotScale, ScaleTransform.ScaleXProperty, 1.15, 180); Ui.Animate(dotScale, ScaleTransform.ScaleYProperty, 1.15, 180); };
@@ -174,10 +174,10 @@ public sealed class ThemePicker : WrapPanel
             frame.Children.Add(ring);
 
             var scale = new ScaleTransform(1, 1);
-            var label = new TextBlock { Text = o.Name, FontSize = 12.5, Foreground = Ui.Brush("SubText"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
+            var label = new TextBlock { Text = Lang.T(o.Name), FontSize = 12.5, Foreground = Ui.Brush("SubText"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
             var cell = new StackPanel
             {
-                Margin = new Thickness(4, 4, 14, 4), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = o.Hint,
+                Margin = new Thickness(4, 4, 14, 4), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = Lang.T(o.Hint),
                 RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = scale,
             };
             cell.Children.Add(frame);

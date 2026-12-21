@@ -33,6 +33,7 @@ public sealed class SettingsPage : UserControl
     private const string IcChip = "M7,7 L17,7 L17,17 L7,17 Z M10,4 L10,7 M14,4 L14,7 M10,17 L10,20 M14,17 L14,20 M4,10 L7,10 M4,14 L7,14 M17,10 L20,10 M17,14 L20,14";
     private const string IcGamepad = "M7,8 L17,8 A4.5,4.5 0 0 1 21.5,12.5 L21.5,14 A3.2,3.2 0 0 1 15.8,16 L14.6,14.5 L9.4,14.5 L8.2,16 A3.2,3.2 0 0 1 2.5,14 L2.5,12.5 A4.5,4.5 0 0 1 7,8 Z M7,10.2 L7,13 M5.6,11.6 L8.4,11.6 M16,11 L16.1,11 M18,12.6 L18.1,12.6";
     private const string IcLayers = "M12,4 L21,8.5 L12,13 L3,8.5 Z M3,12.5 L12,17 L21,12.5 M3,16.5 L12,21 L21,16.5";
+    private const string IcGlobe = "M12,3 A9,9 0 1 1 11.99,3 Z M3,12 L21,12 M12,3 C8,7 8,17 12,21 C16,17 16,7 12,3 Z";
     private const string IcFolder = "M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z";
 
     private readonly ClipService _svc;
@@ -49,43 +50,43 @@ public sealed class SettingsPage : UserControl
         _svc = svc;
         _s = svc.Settings.Clone();
         var root = new StackPanel { Margin = new Thickness(0, 0, 8, 10) };
-        root.Children.Add(Ui.Text("Paramètres", "H1"));
-        var intro = Ui.Text("Tout est enregistré automatiquement.", "Sub", 14);
+        root.Children.Add(Ui.Text(Lang.T("Paramètres"), "H1"));
+        var intro = Ui.Text(Lang.T("Tout est enregistré automatiquement."), "Sub", 14);
         intro.Margin = new Thickness(0, 4, 0, 24);
         root.Children.Add(intro);
 
         // --- Capture ---
-        var cap = Section(root, "CAPTURE");
+        var cap = Section(root, Lang.T("CAPTURE"));
         _dur = new Segmented(new[] { "15 s", "30 s", "1 min", "2 min", "5 min" }, Math.Max(0, Array.IndexOf(Durations, _s.ClipSeconds)));
         _dur.SelectionChanged += i => Change(s => s.ClipSeconds = Durations[i]);
-        Row(cap, IcClock, "Durée d'un clip", "Ce qui est sauvé d'une touche.", _dur);
+        Row(cap, IcClock, Lang.T("Durée d'un clip"), Lang.T("Ce qui est sauvé d'une touche."), _dur);
         var fps = new Segmented(FpsOptions.Select(f => $"{f}"), Math.Max(0, Array.IndexOf(FpsOptions, _s.Fps)));
         fps.SelectionChanged += i => Change(s => s.Fps = FpsOptions[i]);
-        Row(cap, IcFilm, "Images par seconde", "60 conseillé. 120 / 144 : plus fluide mais plus lourd pendant un jeu.", fps);
-        var q = new Segmented(new[] { "Faible", "Moyenne", "Haute" }, (int)_s.Quality);
+        Row(cap, IcFilm, Lang.T("Images par seconde"), Lang.T("60 conseillé. 120 / 144 : plus fluide mais plus lourd pendant un jeu."), fps);
+        var q = new Segmented(new[] { Lang.T("Faible"), Lang.T("Moyenne"), Lang.T("Haute") }, (int)_s.Quality);
         q.SelectionChanged += i => Change(s => s.Quality = (Quality)i);
-        Row(cap, IcSparkle, "Qualité", null, q, extra: _qualityInfo, last: true);
+        Row(cap, IcSparkle, Lang.T("Qualité"), null, q, extra: _qualityInfo, last: true);
         UpdateQualityInfo();
 
         // --- Audio: PC sound and microphone, each with its device, volume and a live level bar ---
-        var audio = Section(root, "AUDIO");
+        var audio = Section(root, Lang.T("AUDIO"));
         _pc = new AudioSource(this, NAudio.CoreAudioApi.DataFlow.Render, () => _s.OutputDevice, id => Change(s => s.OutputDevice = id),
             () => _s.SystemVolume, v => AudioLoopback.SystemGain = v / 100f, v => Change(s => s.SystemVolume = v), () => _s.RecordSystemAudio);
-        Row(audio, IcSpeaker, "Son du PC", "Le jeu, Discord, la musique…", Switch(_s.RecordSystemAudio, v => { Change(s => s.RecordSystemAudio = v); _pc.SetOn(v); }));
+        Row(audio, IcSpeaker, Lang.T("Son du PC"), Lang.T("Le jeu, Discord, la musique…"), Switch(_s.RecordSystemAudio, v => { Change(s => s.RecordSystemAudio = v); _pc.SetOn(v); }));
         audio.Children.Add(_pc);
         Separator(audio);
         _mic = new AudioSource(this, NAudio.CoreAudioApi.DataFlow.Capture, () => _s.MicDevice, id => Change(s => s.MicDevice = id),
             () => _s.MicVolume, v => AudioLoopback.MicGain = v / 100f, v => Change(s => s.MicVolume = v), () => _s.RecordMic);
-        Row(audio, IcMic, "Micro", "Ta voix dans les clips. Parle pour voir la barre bouger.", Switch(_s.RecordMic, v => { Change(s => s.RecordMic = v); _mic.SetOn(v); }));
+        Row(audio, IcMic, Lang.T("Micro"), Lang.T("Ta voix dans les clips. Parle pour voir la barre bouger."), Switch(_s.RecordMic, v => { Change(s => s.RecordMic = v); _mic.SetOn(v); }));
         audio.Children.Add(_mic);
         Separator(audio);
-        Row(audio, IcLayers, "Pistes séparées", "Avec le micro : le jeu et ta voix aussi sur leurs propres pistes, pour le montage.",
+        Row(audio, IcLayers, Lang.T("Pistes séparées"), Lang.T("Avec le micro : le jeu et ta voix aussi sur leurs propres pistes, pour le montage."),
             Switch(_s.SeparateTracks, v => Change(s => s.SeparateTracks = v)), last: true);
         IsVisibleChanged += (_, _) => { _pc.SetVisible(IsVisible); _mic.SetVisible(IsVisible); };
         Unloaded += (_, _) => { _pc.SetVisible(false); _mic.SetVisible(false); };
 
         // --- Where videos go ---
-        var where = Section(root, "EMPLACEMENT DES VIDÉOS");
+        var where = Section(root, Lang.T("EMPLACEMENT DES VIDÉOS"));
         _folderText.TextTrimming = TextTrimming.CharacterEllipsis;
         _folderText.TextWrapping = TextWrapping.NoWrap;
         _folderText.FontWeight = FontWeights.SemiBold;
@@ -93,8 +94,8 @@ public sealed class SettingsPage : UserControl
         ftexts.Children.Add(_folderText);
         _folderInfo.Margin = new Thickness(0, 3, 0, 0);
         ftexts.Children.Add(_folderInfo);
-        var open = Ui.Button("Ouvrir", "GhostButton", OpenFolder);
-        var change = Ui.Button("Changer…", "PrimaryButton", PickFolder);
+        var open = Ui.Button(Lang.T("Ouvrir"), "GhostButton", OpenFolder);
+        var change = Ui.Button(Lang.T("Changer…"), "PrimaryButton", PickFolder);
         change.Padding = new Thickness(16, 8, 16, 8);
         change.FontSize = 13;
         change.Margin = new Thickness(8, 0, 0, 0);
@@ -110,59 +111,72 @@ public sealed class SettingsPage : UserControl
         Grid.SetColumn(fbuttons, 2); fgrid.Children.Add(fbuttons);
         where.Children.Add(fgrid);
         Separator(where);
-        Row(where, IcGamepad, "Ranger par jeu", "Un dossier par jeu, créé tout seul avec le logo du jeu (Roblox, Fortnite…).",
+        Row(where, IcGamepad, Lang.T("Ranger par jeu"), Lang.T("Un dossier par jeu, créé tout seul avec le logo du jeu (Roblox, Fortnite…)."),
             Switch(_s.SortByGame, v => Change(s => s.SortByGame = v)), last: true);
         UpdateFolder();
 
         // --- Shortcuts ---
-        var sc = Section(root, "RACCOURCIS");
-        Row(sc, IcKeyboard, "Sauver un clip", null, new HotkeyBox(this, () => _s.Hotkey, k => _s.Hotkey = k));
-        Row(sc, IcRecord, "Enregistrement libre", null, new HotkeyBox(this, () => _s.RecordHotkey, k => _s.RecordHotkey = k));
-        Row(sc, ClipCard.ShotIcon, "Capture d'écran", null, new HotkeyBox(this, () => _s.ShotHotkey, k => _s.ShotHotkey = k), last: true);
+        var sc = Section(root, Lang.T("RACCOURCIS"));
+        Row(sc, IcKeyboard, Lang.T("Sauver un clip"), null, new HotkeyBox(this, () => _s.Hotkey, k => _s.Hotkey = k));
+        Row(sc, IcRecord, Lang.T("Enregistrement libre"), null, new HotkeyBox(this, () => _s.RecordHotkey, k => _s.RecordHotkey = k));
+        Row(sc, ClipCard.ShotIcon, Lang.T("Capture d'écran"), null, new HotkeyBox(this, () => _s.ShotHotkey, k => _s.ShotHotkey = k), last: true);
 
         // --- Appearance ---
-        var look = Section(root, "APPARENCE");
+        var look = Section(root, Lang.T("APPARENCE"));
         var swatches = new SwatchPicker(Theme.Accents, _s.AccentHex);
         swatches.Picked += hex => ChangeTheme(s => s.AccentHex = hex);
-        Row(look, IcPalette, "Couleur", null, swatches);
+        Row(look, IcPalette, Lang.T("Couleur"), null, swatches);
         var themes = new ThemePicker(Theme.Themes, _s.Theme);
         themes.Picked += name => ChangeTheme(s => s.Theme = name);
-        Row(look, IcWindow, "Fond", null, new Border(), last: true);
+        Row(look, IcWindow, Lang.T("Fond"), null, new Border(), last: true);
         themes.Margin = new Thickness(46, 0, 0, 14);
         look.Children.Add(themes);
         Separator(look);
-        Row(look, IcWave, "Animations", null, Switch(_s.Animations, v =>
+        Row(look, IcWave, Lang.T("Animations"), null, Switch(_s.Animations, v =>
         {
             Ui.AnimationsEnabled = v;
             Change(s => s.Animations = v);
-        }), last: true);
+        }));
+
+        Separator(look);
+        string[] langCodes = { "", "fr", "en" };
+        var lang = new Segmented(new[] { Lang.T("Automatique"), "Français", "English" }, Math.Max(0, Array.IndexOf(langCodes, _s.Language)));
+        lang.SelectionChanged += i =>
+        {
+            Change(s => s.Language = langCodes[i]);
+            bool was = Lang.English;
+            Lang.Set(langCodes[i]);
+            if (was != Lang.English)
+                Dispatcher.BeginInvoke(() => ((App)Application.Current).ReopenMain(3), System.Windows.Threading.DispatcherPriority.Background);
+        };
+        Row(look, IcGlobe, Lang.T("Langue"), null, lang, last: true);
 
         // --- Sounds ---
-        var snd = Section(root, "SONS");
-        Row(snd, IcCheck, "Sons", "Pour un clip, une capture, le début et la fin d'un enregistrement, la pause et la reprise.",
+        var snd = Section(root, Lang.T("SONS"));
+        Row(snd, IcCheck, Lang.T("Sons"), Lang.T("Pour un clip, une capture, le début et la fin d'un enregistrement, la pause et la reprise."),
             Switch(_s.PlaySound, v => Change(s => s.PlaySound = v)));
         var vol = new VolumeSlider(_s.SoundVolume);
         vol.Committed += v => { Change(s => s.SoundVolume = v); Sounds.Play(Sfx.Clip); };
-        Row(snd, IcSpeaker, "Volume", null, vol, last: true);
+        Row(snd, IcSpeaker, Lang.T("Volume"), null, vol, last: true);
 
         // --- More (folded) ---
         var more = new StackPanel();
         var screens = System.Windows.Forms.Screen.AllScreens;
         if (screens.Length > 1)
         {
-            var mon = new Segmented(screens.Select((sc2, i) => $"Écran {i + 1}{(sc2.Primary ? " ★" : "")}"), Math.Min(_s.MonitorIndex, screens.Length - 1));
+            var mon = new Segmented(screens.Select((sc2, i) => Lang.F("Écran {0}", i + 1) + (sc2.Primary ? " ★" : "")), Math.Min(_s.MonitorIndex, screens.Length - 1));
             mon.SelectionChanged += i => Change(s => s.MonitorIndex = i);
-            Row(more, IcScreen, "Écran filmé", "★ = écran principal.", mon);
+            Row(more, IcScreen, Lang.T("Écran filmé"), Lang.T("★ = écran principal."), mon);
         }
-        Row(more, IcBubble, "Notification à l'écran", "Petite carte en bas à droite, même en jeu.", Switch(_s.ShowOverlay, v => Change(s => s.ShowOverlay = v)));
-        Row(more, IcStart, "Lancer avec Windows", "Clipr démarre discrètement près de l'horloge.",
+        Row(more, IcBubble, Lang.T("Notification à l'écran"), Lang.T("Petite carte en bas à droite, même en jeu."), Switch(_s.ShowOverlay, v => Change(s => s.ShowOverlay = v)));
+        Row(more, IcStart, Lang.T("Lancer avec Windows"), Lang.T("Clipr démarre discrètement près de l'horloge."),
             Switch(Settings.StartWithWindows, v => { try { Settings.StartWithWindows = v; } catch (Exception ex) { Log.Write(ex.Message); } }));
         _encoderText.Text = Ffmpeg.FriendlyName(_s.Encoder);
-        Row(more, IcChip, "Encodage vidéo", null, Ui.Button("Redétecter", "GhostButton", () =>
+        Row(more, IcChip, Lang.T("Encodage vidéo"), null, Ui.Button(Lang.T("Redétecter"), "GhostButton", () =>
         {
             _svc.ApplySettings(_svc.Settings.Clone(), redetect: true);
             _s = _svc.Settings.Clone();
-            _encoderText.Text = "Détection en cours…";
+            _encoderText.Text = Lang.T("Détection en cours…");
         }), last: true, extra: _encoderText);
         root.Children.Add(Foldable("PLUS D'OPTIONS", more));
 
@@ -192,7 +206,7 @@ public sealed class SettingsPage : UserControl
     {
         if (!string.IsNullOrEmpty(_svc.Settings.Encoder))
         {
-            _encoderText.Text = Ffmpeg.FriendlyName(_svc.Settings.Encoder) + (_svc.Settings.CaptureApi == "gdi" ? " · copie d'écran" : "");
+            _encoderText.Text = Ffmpeg.FriendlyName(_svc.Settings.Encoder) + (_svc.Settings.CaptureApi == "gdi" ? Lang.T(" · copie d'écran") : "");
             _s.Encoder = _svc.Settings.Encoder;
             _s.CaptureApi = _svc.Settings.CaptureApi;
         }
@@ -228,11 +242,11 @@ public sealed class SettingsPage : UserControl
         string len = _s.ClipSeconds < 60 ? $"{_s.ClipSeconds} s" : $"{_s.ClipSeconds / 60} min";
         string what = _s.Quality switch
         {
-            Quality.Faible => "Léger, parfait pour Discord.",
-            Quality.Haute => "Le plus net, idéal pour YouTube.",
-            _ => "Le bon équilibre.",
+            Quality.Faible => Lang.T("Léger, parfait pour Discord."),
+            Quality.Haute => Lang.T("Le plus net, idéal pour YouTube."),
+            _ => Lang.T("Le bon équilibre."),
         };
-        _qualityInfo.Text = $"{what} Un clip de {len} ≈ {Math.Max(1, typicalClip):0} Mo (au plus {maxMin:0} Mo par minute d'action).";
+        _qualityInfo.Text = Lang.F("{0} Un clip de {1} ≈ {2:0} Mo (au plus {3:0} Mo par minute d'action).", what, len, Math.Max(1, typicalClip), maxMin);
     }
 
     private void UpdateFolder()
@@ -244,7 +258,7 @@ public sealed class SettingsPage : UserControl
             var clips = ClipLibrary.ListAll(_svc.Settings.OutputFolder);
             long bytes = clips.Sum(c => c.SizeBytes);
             string size = bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} Go" : $"{bytes / (double)(1 << 20):0} Mo";
-            _folderInfo.Text = clips.Count == 0 ? "Aucune vidéo pour l'instant" : $"{clips.Count} vidéo{(clips.Count > 1 ? "s" : "")} · {size}";
+            _folderInfo.Text = clips.Count == 0 ? Lang.T("Aucune vidéo pour l'instant") : Lang.F(clips.Count > 1 ? "{0} vidéos" : "{0} vidéo", clips.Count) + $" · {size}";
         }
         catch { _folderInfo.Text = ""; }
     }
@@ -261,7 +275,7 @@ public sealed class SettingsPage : UserControl
 
     private void PickFolder()
     {
-        var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = _svc.Settings.OutputFolder, Title = "Où ranger tes vidéos ?" };
+        var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = _svc.Settings.OutputFolder, Title = Lang.T("Où ranger tes vidéos ?") };
         if (dlg.ShowDialog(Window.GetWindow(this)) == true)
         {
             Change(s => s.OutputFolder = dlg.FolderName);
@@ -429,7 +443,7 @@ public sealed class SettingsPage : UserControl
         {
             string id = _device();
             var match = AudioDevices.List(_flow).FirstOrDefault(d => d.Id == id);
-            _deviceText.Text = match != null ? match.Name : "Par défaut (" + AudioDevices.DefaultName(_flow) + ")";
+            _deviceText.Text = match != null ? match.Name : Lang.T("Par défaut (") + AudioDevices.DefaultName(_flow) + ")";
             _deviceText.Foreground = Ui.Brush("Text");
         }
 
@@ -441,7 +455,7 @@ public sealed class SettingsPage : UserControl
                 StaysOpen = false, AllowsTransparency = true, PopupAnimation = System.Windows.Controls.Primitives.PopupAnimation.Fade,
             };
             var list = new StackPanel { MinWidth = _deviceButton.ActualWidth };
-            var options = new List<AudioDevices.Device> { new("", "Par défaut (" + AudioDevices.DefaultName(_flow) + ")") };
+            var options = new List<AudioDevices.Device> { new("", Lang.T("Par défaut (") + AudioDevices.DefaultName(_flow) + ")") };
             options.AddRange(AudioDevices.List(_flow));
             foreach (var d in options)
             {
@@ -567,7 +581,7 @@ public sealed class SettingsPage : UserControl
             Focus();
             Keyboard.Focus(this);
             BorderBrush = Ui.Brush("Accent");
-            _text.Text = "Appuie sur une touche…";
+            _text.Text = Lang.T("Appuie sur une touche…");
             _text.Foreground = Ui.Brush("SubText");
         }
 
@@ -594,7 +608,7 @@ public sealed class SettingsPage : UserControl
             bool fKey = key is >= Key.F1 and <= Key.F24;
             if (mods == ModifierKeys.None && !fKey && key is not (Key.Pause or Key.Scroll or Key.PrintScreen or Key.Insert))
             {
-                _text.Text = "Ajoute Ctrl, Alt ou Maj";
+                _text.Text = Lang.T("Ajoute Ctrl, Alt ou Maj");
                 return;
             }
             var k = (Keys)KeyInterop.VirtualKeyFromKey(key);

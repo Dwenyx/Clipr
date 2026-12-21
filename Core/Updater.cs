@@ -92,7 +92,7 @@ public static class Updater
                 if (sw.ElapsedMilliseconds > 80) { sw.Restart(); progress.Report(total > 0 ? (double)done / total : 0); }
             }
         }
-        if (new FileInfo(path + ".part").Length != r.Size) throw new IOException("Le téléchargement est incomplet, réessaie.");
+        if (new FileInfo(path + ".part").Length != r.Size) throw new IOException(Lang.T("Le téléchargement est incomplet, réessaie."));
         File.Move(path + ".part", path, overwrite: true);
         progress.Report(1);
         return path;

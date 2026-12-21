@@ -21,9 +21,9 @@ public sealed class Tray : IDisposable
         _off = DrawLogo(Color.FromArgb(110, 110, 120), Color.FromArgb(110, 110, 120));
         _rec = DrawLogo(Color.White, Color.FromArgb(255, 59, 78));
 
-        _save = new ToolStripMenuItem("Sauver un clip", null, (_, _) => _svc.SaveClip());
-        _record = new ToolStripMenuItem("Démarrer un enregistrement", null, (_, _) => _svc.ToggleRecording());
-        _pause = new ToolStripMenuItem("Mettre en pause", null, (_, _) => _svc.SetPaused(_svc.State != CaptureState.Paused));
+        _save = new ToolStripMenuItem(Lang.T("Sauver un clip"), null, (_, _) => _svc.SaveClip());
+        _record = new ToolStripMenuItem(Lang.T("Démarrer un enregistrement"), null, (_, _) => _svc.ToggleRecording());
+        _pause = new ToolStripMenuItem(Lang.T("Mettre en pause"), null, (_, _) => _svc.SetPaused(_svc.State != CaptureState.Paused));
         var menu = new ContextMenuStrip
         {
             Renderer = new DarkRenderer(),
@@ -33,17 +33,28 @@ public sealed class Tray : IDisposable
         };
         menu.Items.Add(_save);
         menu.Items.Add(_record);
-        menu.Items.Add("Capture d'écran", null, (_, _) => _svc.TakeScreenshot());
-        menu.Items.Add("Ouvrir Clipr", null, (_, _) => OpenRequested?.Invoke());
+        _shot = (ToolStripMenuItem)menu.Items.Add(Lang.T("Capture d'écran"), null, (_, _) => _svc.TakeScreenshot());
+        _open = (ToolStripMenuItem)menu.Items.Add(Lang.T("Ouvrir Clipr"), null, (_, _) => OpenRequested?.Invoke());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_pause);
-        menu.Items.Add("Quitter", null, (_, _) => QuitRequested?.Invoke());
+        _quit = (ToolStripMenuItem)menu.Items.Add(Lang.T("Quitter"), null, (_, _) => QuitRequested?.Invoke());
         foreach (ToolStripItem i in menu.Items) { i.ForeColor = Color.FromArgb(235, 235, 240); i.Padding = new Padding(6, 4, 6, 4); }
 
         _icon = new NotifyIcon { Icon = _off, Text = "Clipr", ContextMenuStrip = menu, Visible = true };
         _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenRequested?.Invoke(); };
         _svc.StateChanged += Update;
         _svc.RecordingChanged += Update;
+        Update();
+    }
+
+    private ToolStripMenuItem _shot = null!, _open = null!, _quit = null!;
+
+    /// <summary>Texts again (language changed).</summary>
+    public void Refresh()
+    {
+        _shot.Text = Lang.T("Capture d'écran");
+        _open.Text = Lang.T("Ouvrir Clipr");
+        _quit.Text = Lang.T("Quitter");
         Update();
     }
 
@@ -54,19 +65,19 @@ public sealed class Tray : IDisposable
         _icon.Icon = free ? _rec : rec ? _on : _off;
         string hk = Settings.HotkeyToText(_svc.Settings.Hotkey);
         string rk = Settings.HotkeyToText(_svc.Settings.RecordHotkey);
-        string text = free ? $"Clipr · enregistrement en cours ({rk} pour arrêter)" : _svc.State switch
+        string text = free ? Lang.F("Clipr · enregistrement en cours ({0} pour arrêter)", rk) : _svc.State switch
         {
-            CaptureState.Recording => $"Clipr · {hk} pour sauver",
-            CaptureState.Paused => "Clipr · en pause",
-            CaptureState.Error => "Clipr · problème de capture",
+            CaptureState.Recording => Lang.F("Clipr · {0} pour sauver", hk),
+            CaptureState.Paused => Lang.T("Clipr · en pause"),
+            CaptureState.Error => Lang.T("Clipr · problème de capture"),
             _ => "Clipr · " + _svc.StatusDetail,
         };
         _icon.Text = text.Length > 63 ? text[..63] : text;
-        _save.Text = $"Sauver un clip    {hk}";
+        _save.Text = Lang.F("Sauver un clip    {0}", hk);
         _save.Enabled = rec && !free;
-        _record.Text = (free ? "Arrêter l'enregistrement" : "Démarrer un enregistrement") + $"    {rk}";
+        _record.Text = (free ? Lang.T("Arrêter l'enregistrement") : Lang.T("Démarrer un enregistrement")) + $"    {rk}";
         _record.Enabled = rec && !_svc.IsFinishingRecording;
-        _pause.Text = _svc.State == CaptureState.Paused ? "Reprendre" : "Mettre en pause";
+        _pause.Text = _svc.State == CaptureState.Paused ? Lang.T("Reprendre") : Lang.T("Mettre en pause");
     }
 
     /// <summary>The Clipr mark drawn live: black tile, open "C", center dot.</summary>

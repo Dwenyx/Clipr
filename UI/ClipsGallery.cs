@@ -28,7 +28,7 @@ public sealed class ClipsPage : UserControl
     private readonly bool _shots;
     private readonly WrapPanel _grid = new() { Margin = new Thickness(0, 10, 0, 0) };
     private readonly TranslateTransform _gridMove = new();
-    private readonly TextBlock _title = Ui.Text("Mes clips", "H1");
+    private readonly TextBlock _title = Ui.Text(Lang.T("Mes clips"), "H1");
     private readonly TextBlock _count = Ui.Text("", "Sub", 14);
     private readonly StackPanel _titles = new() { Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly Border _back;
@@ -60,7 +60,7 @@ public sealed class ClipsPage : UserControl
         _folder = svc.Settings.OutputFolder;
 
         // ---- header: [back] title · tools ----
-        _back = Ui.IconButton(BackIcon, "Retour", GoUp);
+        _back = Ui.IconButton(BackIcon, Lang.T("Retour"), GoUp);
         _back.Margin = new Thickness(0, 0, 14, 0);
         _back.Visibility = Visibility.Collapsed;
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 20) };
@@ -190,7 +190,7 @@ public sealed class ClipsPage : UserControl
         _dirty = false;
         if (_view != null && _view != "★" && !Directory.Exists(_view)) _view = null;
 
-        _title.Text = _view switch { null => _shots ? "Captures" : "Mes clips", "★" => "Favoris", _ => System.IO.Path.GetFileName(_view) };
+        _title.Text = _view switch { null => _shots ? Lang.T("Captures") : Lang.T("Mes clips"), "★" => Lang.T("Favoris"), _ => System.IO.Path.GetFileName(_view) };
         _back.Visibility = _view == null ? Visibility.Collapsed : Visibility.Visible;
         BuildTools();
 
@@ -205,7 +205,7 @@ public sealed class ClipsPage : UserControl
         if (_view == null && !_shots)
         {
             var favs = ClipLibrary.Favorites(Root).Where(c => !c.IsImage).ToList();
-            if (favs.Count > 0) AddTile(FolderTile(null, "Favoris", favs, 0, favorites: true), i++, new Target(null!, Kind.Favorites, "★", null));
+            if (favs.Count > 0) AddTile(FolderTile(null, Lang.T("Favoris"), favs, 0, favorites: true), i++, new Target(null!, Kind.Favorites, "★", null));
         }
         if (_view != "★")
             foreach (var f in ClipLibrary.Folders(Current))
@@ -250,19 +250,19 @@ public sealed class ClipsPage : UserControl
         int folders = _cards.Keys.Count(Directory.Exists);
         var parts = new List<string>();
         if (_view is not null and not "★") parts.Add(Breadcrumb());
-        if (folders > 0) parts.Add(folders == 1 ? "1 dossier" : $"{folders} dossiers");
-        if (vids > 0) parts.Add(vids == 1 ? "1 clip" : $"{vids} clips");
+        if (folders > 0) parts.Add(folders == 1 ? Lang.T("1 dossier") : $"{folders} dossiers");
+        if (vids > 0) parts.Add(vids == 1 ? Lang.T("1 clip") : Lang.F("{0} clips", vids));
         if (shots > 0) parts.Add(shots == 1 ? "1 capture" : $"{shots} captures");
         int n = _cards.Count;
-        _count.Text = parts.Count == 0 ? "Rien pour le moment" : string.Join(" · ", parts);
+        _count.Text = parts.Count == 0 ? Lang.T("Rien pour le moment") : string.Join(" · ", parts);
         _empty.Visibility = _grid.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         (_emptyTitle.Text, _emptyText.Text) = _shots && _view == null
-            ? ("Aucune capture pour l'instant", $"Appuie sur {Settings.HotkeyToText(_svc.Settings.ShotHotkey)} pour prendre une capture d'écran.")
+            ? (Lang.T("Aucune capture pour l'instant"), Lang.F("Appuie sur {0} pour prendre une capture d'écran.", Settings.HotkeyToText(_svc.Settings.ShotHotkey)))
             : _view switch
             {
-                null => ("Aucun clip pour l'instant", $"Lance un jeu et appuie sur {Ui.HotkeyText(_svc.Settings)}, ou {Ui.RecordHotkeyText(_svc.Settings)} pour un enregistrement libre."),
-                "★" => ("Pas encore de favoris", "Clique sur l'étoile d'un clip pour le retrouver ici."),
-                _ => ("Ce dossier est vide", "Glisse un clip sur le bouton Retour pour le sortir, ou ici depuis Mes clips."),
+                null => (Lang.T("Aucun clip pour l'instant"), Lang.F("Lance un jeu et appuie sur {0}, ou {1} pour un enregistrement libre.", Ui.HotkeyText(_svc.Settings), Ui.RecordHotkeyText(_svc.Settings))),
+                "★" => (Lang.T("Pas encore de favoris"), Lang.T("Clique sur l'étoile d'un clip pour le retrouver ici.")),
+                _ => (Lang.T("Ce dossier est vide"), Lang.T("Glisse un clip sur le bouton Retour pour le sortir, ou ici depuis Mes clips.")),
             };
         if (_empty.Visibility == Visibility.Visible) Ui.Enter(_empty);
     }
@@ -275,7 +275,7 @@ public sealed class ClipsPage : UserControl
              d != null && ClipLibrary.IsInside(d, Root) && !string.Equals(d.TrimEnd('\\', '/'), Root.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
              d = System.IO.Path.GetDirectoryName(d))
             names.Insert(0, System.IO.Path.GetFileName(d));
-        names.Insert(0, _shots ? "Captures" : "Mes clips");
+        names.Insert(0, _shots ? Lang.T("Captures") : Lang.T("Mes clips"));
         return string.Join(" › ", names);
     }
 
@@ -286,14 +286,14 @@ public sealed class ClipsPage : UserControl
         if (_view != null)
         {
             string folder = _view;
-            var rename = Ui.IconButton(PencilIcon, "Renommer", () => EditName(_title, folder, isPageTitle: true));
+            var rename = Ui.IconButton(PencilIcon, Lang.T("Renommer"), () => EditName(_title, folder, isPageTitle: true));
             rename.Margin = new Thickness(8, 0, 0, 0);
             _tools.Children.Add(rename);
-            var delete = Ui.IconButton(TrashIcon, "Supprimer le dossier", () => DeleteFolder(folder), "Rec");
+            var delete = Ui.IconButton(TrashIcon, Lang.T("Supprimer le dossier"), () => DeleteFolder(folder), "Rec");
             delete.Margin = new Thickness(8, 0, 0, 0);
             _tools.Children.Add(delete);
         }
-        var add = Ui.IconButton(PlusIcon, "Nouveau dossier", NewFolder);
+        var add = Ui.IconButton(PlusIcon, Lang.T("Nouveau dossier"), NewFolder);
         add.Margin = new Thickness(8, 0, 0, 0);
         _tools.Children.Add(add);
     }
@@ -529,17 +529,17 @@ public sealed class ClipsPage : UserControl
         face.RenderTransform = lift;
 
         var info = new DockPanel { Margin = new Thickness(4, 9, 4, 0) };
-        var sub = Ui.Text(clips.Count == 1 ? "1 clip" : $"{clips.Count} clips", "Sub", 12);
+        var sub = Ui.Text(clips.Count == 1 ? Lang.T("1 clip") : Lang.F("{0} clips", clips.Count), "Sub", 12);
         DockPanel.SetDock(sub, Dock.Right);
         info.Children.Add(sub);
-        var title = Ui.Text("Favoris", "Body", 13.5);
+        var title = Ui.Text(Lang.T("Favoris"), "Body", 13.5);
         title.FontWeight = FontWeights.SemiBold;
         info.Children.Add(title);
 
         var stack = new StackPanel();
         stack.Children.Add(face);
         stack.Children.Add(info);
-        var card = new Border { Child = stack, Width = TileW, Margin = new Thickness(0, 0, 18, 22), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Tes favoris : glisse un clip ici pour l'ajouter" };
+        var card = new Border { Child = stack, Width = TileW, Margin = new Thickness(0, 0, 18, 22), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = Lang.T("Tes favoris : glisse un clip ici pour l'ajouter") };
         var st = (ScaleTransform)star.RenderTransform;
         card.MouseEnter += (_, _) =>
         {
@@ -575,7 +575,7 @@ public sealed class ClipsPage : UserControl
         var style = ClipLibrary.StyleOf(folder);
         var sp = new StackPanel { Width = 236 };
 
-        var colorTitle = Ui.Text("COULEUR", "H2");
+        var colorTitle = Ui.Text(Lang.T("COULEUR"), "H2");
         colorTitle.Margin = new Thickness(4, 2, 0, 8);
         sp.Children.Add(colorTitle);
         var colors = new WrapPanel();
@@ -585,7 +585,7 @@ public sealed class ClipsPage : UserControl
             bool on = cname == style.Color;
             var dot = new Border
             {
-                Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Margin = new Thickness(3), Cursor = Cursors.Hand, ToolTip = cname,
+                Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Margin = new Thickness(3), Cursor = Cursors.Hand, ToolTip = Lang.T(cname),
                 Background = new SolidColorBrush(c), BorderBrush = on ? Brushes.White : Brushes.Transparent, BorderThickness = new Thickness(2),
                 RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(1, 1),
             };
@@ -596,7 +596,7 @@ public sealed class ClipsPage : UserControl
         }
         sp.Children.Add(colors);
 
-        var iconTitle = Ui.Text("ICÔNE", "H2");
+        var iconTitle = Ui.Text(Lang.T("ICÔNE"), "H2");
         iconTitle.Margin = new Thickness(4, 12, 0, 8);
         sp.Children.Add(iconTitle);
         var icons = new WrapPanel();
@@ -605,7 +605,7 @@ public sealed class ClipsPage : UserControl
             bool on = style.Icon == "logo";
             var cell = new Border
             {
-                Width = 34, Height = 34, CornerRadius = new CornerRadius(9), Margin = new Thickness(2), Cursor = Cursors.Hand, ToolTip = "Logo du jeu",
+                Width = 34, Height = 34, CornerRadius = new CornerRadius(9), Margin = new Thickness(2), Cursor = Cursors.Hand, ToolTip = Lang.T("Logo du jeu"),
                 Background = on ? Ui.Brush("Surface3") : Brushes.Transparent, Child = gameLogo,
             };
             cell.MouseEnter += (_, _) => { if (!on) cell.Background = Ui.Brush("Surface2"); };
@@ -619,7 +619,7 @@ public sealed class ClipsPage : UserControl
             bool on = iname == style.Icon;
             var cell = new Border
             {
-                Width = 34, Height = 34, CornerRadius = new CornerRadius(9), Margin = new Thickness(2), Cursor = Cursors.Hand, ToolTip = iname == "" ? "Aucune" : iname,
+                Width = 34, Height = 34, CornerRadius = new CornerRadius(9), Margin = new Thickness(2), Cursor = Cursors.Hand, ToolTip = Lang.T(iname == "" ? "Aucune" : iname),
                 Background = on ? Ui.Brush("Surface3") : Brushes.Transparent,
                 Child = data == "" ? Ui.Icon("M6,6 L18,18", 14, Ui.Brush("SubText"), 1.8) : Ui.Icon(data, 17, Ui.Brush("Text"), 1.8),
             };
@@ -631,8 +631,8 @@ public sealed class ClipsPage : UserControl
         sp.Children.Add(icons);
 
         sp.Children.Add(new Border { Height = 1, Background = Ui.Brush("Line"), Margin = new Thickness(2, 10, 2, 6) });
-        sp.Children.Add(MenuRow(PencilIcon, "Renommer", "Text", () => { popup.IsOpen = false; RenameTile(folder); }));
-        sp.Children.Add(MenuRow(TrashIcon, "Supprimer le dossier", "Rec", () => { popup.IsOpen = false; DeleteFolder(folder); }));
+        sp.Children.Add(MenuRow(PencilIcon, Lang.T("Renommer"), "Text", () => { popup.IsOpen = false; RenameTile(folder); }));
+        sp.Children.Add(MenuRow(TrashIcon, Lang.T("Supprimer le dossier"), "Rec", () => { popup.IsOpen = false; DeleteFolder(folder); }));
 
         popup.Child = new Border
         {
@@ -685,7 +685,7 @@ public sealed class ClipsPage : UserControl
     {
         var parts = new List<string>();
         string one = shots ? "capture" : "clip";
-        if (folders > 0) parts.Add(folders == 1 ? "1 dossier" : $"{folders} dossiers");
+        if (folders > 0) parts.Add(folders == 1 ? Lang.T("1 dossier") : $"{folders} dossiers");
         if (videos > 0 || folders == 0) parts.Add(videos switch { 0 => "vide", 1 => "1 " + one, _ => $"{videos} {one}s" });
         return string.Join(" · ", parts);
     }
@@ -697,7 +697,7 @@ public sealed class ClipsPage : UserControl
         try
         {
             _selfChange = true;
-            var path = ClipLibrary.CreateFolder(Current, "Nouveau dossier");
+            var path = ClipLibrary.CreateFolder(Current, Lang.T("Nouveau dossier"));
             _selfChange = false;
             Reload();
             RenameTile(path);
@@ -757,8 +757,8 @@ public sealed class ClipsPage : UserControl
     }
 
     private void DeleteFolder(string folder) =>
-        MainWindow.ConfirmFrom(this, $"Supprimer le dossier « {System.IO.Path.GetFileName(folder)} » ?",
-            "Ce qu'il contient n'est pas effacé : ça remonte d'un niveau.", "Supprimer", () =>
+        MainWindow.ConfirmFrom(this, Lang.F("Supprimer le dossier « {0} » ?", System.IO.Path.GetFileName(folder)),
+            Lang.T("Ce qu'il contient n'est pas effacé : ça remonte d'un niveau."), Lang.T("Supprimer"), () =>
             {
                 var up = ParentView();
                 try
@@ -769,7 +769,7 @@ public sealed class ClipsPage : UserControl
                 catch (Exception ex) { Log.Write("Delete folder: " + ex.Message); }
                 finally { _selfChange = false; }
                 ShowView(up, forward: false);
-                (Window.GetWindow(this) as MainWindow)?.ShowToast("Dossier supprimé · son contenu est remonté d'un niveau", true);
+                (Window.GetWindow(this) as MainWindow)?.ShowToast(Lang.T("Dossier supprimé · son contenu est remonté d'un niveau"), true);
             });
 
     // ---------------- drag & drop ----------------
@@ -936,9 +936,9 @@ public sealed class ClipsPage : UserControl
 
         _dropHintText.Text = t.Kind switch
         {
-            Kind.Clip => "Créer un dossier",
+            Kind.Clip => Lang.T("Créer un dossier"),
             Kind.Favorites => "Ajouter aux favoris",
-            Kind.Back => "Sortir du dossier",
+            Kind.Back => Lang.T("Sortir du dossier"),
             _ => "Ranger ici",
         };
         _dropHint.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -1003,7 +1003,7 @@ public sealed class ClipsPage : UserControl
         catch (Exception ex)
         {
             Log.Write("Move: " + ex.Message);
-            (Window.GetWindow(this) as MainWindow)?.ShowToast("Impossible de déplacer cet élément", false);
+            (Window.GetWindow(this) as MainWindow)?.ShowToast(Lang.T("Impossible de déplacer cet élément"), false);
         }
         finally { _selfChange = false; }
 
@@ -1037,8 +1037,8 @@ public sealed class ClipsPage : UserControl
     // ---------------- delete ----------------
 
     private void Delete(ClipItem item, Border card) =>
-        MainWindow.ConfirmFrom(this, item.IsImage ? "Supprimer cette capture ?" : "Supprimer ce clip ?",
-            $"« {item.Title} » ira dans la corbeille de Windows.", "Supprimer", () =>
+        MainWindow.ConfirmFrom(this, item.IsImage ? Lang.T("Supprimer cette capture ?") : Lang.T("Supprimer ce clip ?"),
+            Lang.F("« {0} » ira dans la corbeille de Windows.", item.Title), Lang.T("Supprimer"), () =>
             {
                 try { ClipLibrary.Delete(item); }
                 catch (Exception ex) { Log.Write("Delete: " + ex.Message); }

@@ -87,7 +87,7 @@ public sealed class ClipPreview : Grid
         _title.TextWrapping = TextWrapping.NoWrap;
         _title.MaxWidth = 420;
         _title.Cursor = Cursors.IBeam;
-        _title.ToolTip = "Clique pour renommer";
+        _title.ToolTip = Lang.T("Clique pour renommer");
         _title.MouseLeftButtonUp += (_, e) => { e.Handled = true; BeginRename(); };
         _titleEdit.Visibility = Visibility.Collapsed;
         _titleEdit.FontSize = 15;
@@ -123,14 +123,14 @@ public sealed class ClipPreview : Grid
         pencil.Margin = new Thickness(8, 0, 0, 0);
         pencil.VerticalAlignment = VerticalAlignment.Center;
         pencil.Cursor = Cursors.Hand;
-        pencil.ToolTip = "Renommer";
+        pencil.ToolTip = Lang.T("Renommer");
         pencil.MouseLeftButtonUp += (_, e) => { e.Handled = true; BeginRename(); };
         titleRow.Children.Add(pencil);
         titleRow.Children.Add(meta);
 
         _star = Ui.Icon(StarIcon, 18, Ui.Brush("SubText"), 1.7);
         var fav = RoundButton(null, "Favori", ToggleFavorite, _star);
-        var close = RoundButton("M7,7 L17,17 M17,7 L7,17", "Fermer (Échap)", Close);
+        var close = RoundButton("M7,7 L17,17 M17,7 L7,17", Lang.T("Fermer (Échap)"), Close);
         var right = new StackPanel { Orientation = Orientation.Horizontal };
         right.Children.Add(fav);
         right.Children.Add(close);
@@ -192,7 +192,7 @@ public sealed class ClipPreview : Grid
         {
             _bigPlay.Visibility = Visibility.Collapsed;
             _video.Cursor = Cursors.Arrow;
-            _video.ToolTip = "Double-clic : plein écran";
+            _video.ToolTip = Lang.T("Double-clic : plein écran");
             string path = item.Path;
             Task.Run(() => ClipLibrary.Decode(path, 0)).ContinueWith(t =>
             {
@@ -249,10 +249,10 @@ public sealed class ClipPreview : Grid
         _seek.LostMouseCapture += (_, _) => { if (_dragging) EndScrub(null); };
 
         _volumeIcon = Ui.Icon(VolumeIcon, 18, Ui.Brush("Text"), 1.7);
-        var volume = RoundButton(null, "Couper le son (M)", ToggleMute, _volumeIcon);
+        var volume = RoundButton(null, Lang.T("Couper le son (M)"), ToggleMute, _volumeIcon);
         volume.Margin = new Thickness(12, 0, 0, 0);
         _fullIcon = Ui.Icon(FullIcon, 17, Ui.Brush("Text"), 1.9);
-        var full = RoundButton(null, "Plein écran (F)", ToggleFullscreen, _fullIcon);
+        var full = RoundButton(null, Lang.T("Plein écran (F)"), ToggleFullscreen, _fullIcon);
         full.Margin = new Thickness(4, 0, 0, 0);
 
         _controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -274,11 +274,11 @@ public sealed class ClipPreview : Grid
 
         // ---- actions ----
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
-        var folder = Ui.Button("Afficher dans le dossier", "GhostButton", () => Process.Start("explorer.exe", $"/select,\"{_item.Path}\""), "M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z");
-        var copy = Ui.Button("Copier", "GhostButton", CopyFile, "M8,8 L19,8 L19,20 L8,20 Z M5,16 L5,4 L15,4");
-        copy.ToolTip = _isImage ? "Copie l'image pour la coller dans Discord, un dossier…" : "Copie la vidéo pour la coller dans Discord, un dossier…";
+        var folder = Ui.Button(Lang.T("Afficher dans le dossier"), "GhostButton", () => Process.Start("explorer.exe", $"/select,\"{_item.Path}\""), "M3,7 L9,7 L11,9 L21,9 L21,19 L3,19 Z");
+        var copy = Ui.Button(Lang.T("Copier"), "GhostButton", CopyFile, "M8,8 L19,8 L19,20 L8,20 Z M5,16 L5,4 L15,4");
+        copy.ToolTip = _isImage ? Lang.T("Copie l'image pour la coller dans Discord, un dossier…") : Lang.T("Copie la vidéo pour la coller dans Discord, un dossier…");
         copy.Margin = new Thickness(10, 0, 0, 0);
-        var delete = Ui.Button("Supprimer", "GhostButton", Delete, "M5,7 L19,7 M10,7 L10,4.5 L14,4.5 L14,7 M7,7 L8,20 L16,20 L17,7");
+        var delete = Ui.Button(Lang.T("Supprimer"), "GhostButton", Delete, "M5,7 L19,7 M10,7 L10,4.5 L14,4.5 L14,7 M7,7 L8,20 L16,20 L17,7");
         var cut = Ui.Button(Lang.T("Couper"), "GhostButton", ToggleTrim, ScissorsIcon);
         cut.ToolTip = Lang.T("Garde seulement le meilleur passage (C)");
         cut.Margin = new Thickness(10, 0, 0, 0);
@@ -758,7 +758,7 @@ public sealed class ClipPreview : Grid
         catch (Exception ex)
         {
             Log.Write("Rename: " + ex.Message);
-            if (Window.GetWindow(this) is MainWindow mw) mw.ShowToast("Impossible de renommer ce clip", false);
+            if (Window.GetWindow(this) is MainWindow mw) mw.ShowToast(Lang.T("Impossible de renommer ce clip"), false);
         }
         _opened = false;
         _media.Source = new Uri(_item.Path);
@@ -788,14 +788,14 @@ public sealed class ClipPreview : Grid
         {
             var files = new System.Collections.Specialized.StringCollection { _item.Path };
             Clipboard.SetFileDropList(files);
-            if (Window.GetWindow(this) is MainWindow mw) mw.ShowToast("Vidéo copiée : colle-la où tu veux (Ctrl + V)", true);
+            if (Window.GetWindow(this) is MainWindow mw) mw.ShowToast(Lang.T("Vidéo copiée : colle-la où tu veux (Ctrl + V)"), true);
         }
         catch (Exception ex) { Log.Write("Copy clip: " + ex.Message); }
     }
 
     private void Delete() =>
-        MainWindow.ConfirmFrom(this, _item.IsImage ? "Supprimer cette capture ?" : "Supprimer ce clip ?",
-            $"« {_item.Title} » ira dans la corbeille de Windows.", "Supprimer", DeleteNow);
+        MainWindow.ConfirmFrom(this, _item.IsImage ? Lang.T("Supprimer cette capture ?") : Lang.T("Supprimer ce clip ?"),
+            Lang.F("« {0} » ira dans la corbeille de Windows.", _item.Title), Lang.T("Supprimer"), DeleteNow);
 
     private void DeleteNow()
     {

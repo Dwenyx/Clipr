@@ -77,9 +77,9 @@ public static class Report
             if (File.Exists(settings)) Add("settings.json", File.ReadAllText(settings));
         }
         try { Process.Start("explorer.exe", $"/select,\"{zip}\""); } catch { }
-        string body = "Explique en une phrase ce qui s'est passé :\n\n\n" +
-                      "Glisse ici le fichier " + Path.GetFileName(zip) + " (il est sur ton bureau).\n\n```\n" + info + "```";
-        string url = IssuesUrl + "?title=" + Uri.EscapeDataString("Problème avec Clipr " + Updater.Current) + "&body=" + Uri.EscapeDataString(body);
+        string body = Lang.T("Explique en une phrase ce qui s'est passé :\n\n\n") +
+                      Lang.T("Glisse ici le fichier ") + Path.GetFileName(zip) + Lang.T(" (il est sur ton bureau).\n\n```\n") + info + "```";
+        string url = IssuesUrl + "?title=" + Uri.EscapeDataString(Lang.T("Problème avec Clipr ") + Updater.Current) + "&body=" + Uri.EscapeDataString(body);
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
         Log.Write("Rapport créé : " + zip);
         return zip;

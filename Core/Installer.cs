@@ -83,14 +83,14 @@ public static class Installer
     public static async Task<string> InstallAsync(Options o, IProgress<(Step step, double frac, string detail)> progress, CancellationToken ct)
     {
         // 1. Copy the exe
-        progress.Report((Step.Copy, 0, "Fermeture des anciennes versions…"));
+        progress.Report((Step.Copy, 0, Lang.T("Fermeture des anciennes versions…")));
         o = o with { Dir = NormalizeDir(o.Dir) };
         await Task.Run(() => CloseRunningInstances(o.Dir), ct);
         Directory.CreateDirectory(o.Dir);
         string target = Path.Combine(o.Dir, "Clipr.exe");
         if (HasPayload)
         {
-            await ExtractPayload("Clipr.exe", target, f => progress.Report((Step.Copy, f, "Installation de l'application…")), 150_000_000, ct);
+            await ExtractPayload("Clipr.exe", target, f => progress.Report((Step.Copy, f, Lang.T("Installation de l'application…"))), 150_000_000, ct);
         }
         else if (!string.Equals(Path.GetFullPath(CurrentExe), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
         {
@@ -103,19 +103,19 @@ public static class Installer
             {
                 await dst.WriteAsync(buf.AsMemory(0, read), ct);
                 done += read;
-                progress.Report((Step.Copy, (double)done / total, "Copie de Clipr…"));
+                progress.Report((Step.Copy, (double)done / total, Lang.T("Copie de Clipr…")));
             }
             dst.Close();
             File.Move(target + ".new", target, overwrite: true);
         }
-        progress.Report((Step.Copy, 1, "Clipr est copié"));
+        progress.Report((Step.Copy, 1, Lang.T("Clipr est copié")));
 
         // 2. ffmpeg: bundled in the setup, downloaded only as a fallback
         string? ffmpeg = null;
         if (HasPayload)
         {
             ffmpeg = Path.Combine(o.Dir, "ffmpeg.exe");
-            await ExtractPayload("ffmpeg.exe", ffmpeg, f => progress.Report((Step.Download, f, "Installation du moteur vidéo…")), 173_000_000, ct);
+            await ExtractPayload("ffmpeg.exe", ffmpeg, f => progress.Report((Step.Download, f, Lang.T("Installation du moteur vidéo…"))), 173_000_000, ct);
         }
         else ffmpeg = Ffmpeg.Find();
         if (ffmpeg == null)
@@ -126,17 +126,17 @@ public static class Installer
                 double frac = p.total > 0 ? (double)p.done / p.total : 0;
                 double speed = p.done / Math.Max(0.5, sw.Elapsed.TotalSeconds) / (1 << 20);
                 string detail = p.total > 0
-                    ? $"{p.done / (1 << 20)} Mo sur {p.total / (1 << 20)} Mo · {speed:0.0} Mo/s"
+                    ? Lang.F("{0} Mo sur {1} Mo · {2:0.0} Mo/s", p.done / (1 << 20), p.total / (1 << 20), speed)
                     : $"{p.done / (1 << 20)} Mo";
-                if (frac >= 1) detail = "Décompression…";
+                if (frac >= 1) detail = Lang.T("Décompression…");
                 progress.Report((Step.Download, Math.Min(frac, 0.99), detail));
             });
             ffmpeg = await Ffmpeg.DownloadAsync(dl, ct);
         }
-        progress.Report((Step.Download, 1, "Moteur vidéo prêt"));
+        progress.Report((Step.Download, 1, Lang.T("Moteur vidéo prêt")));
 
         // 3. GPU encoder
-        progress.Report((Step.Detect, 0.3, "Recherche de ta carte graphique…"));
+        progress.Report((Step.Detect, 0.3, Lang.T("Recherche de ta carte graphique…")));
         var settings = Settings.Load();
         if (string.IsNullOrEmpty(settings.Encoder) || settings.Encoder == "libx264")
         {
@@ -146,11 +146,11 @@ public static class Installer
             settings.CaptureApi = api == "" ? "dda" : api;
             settings.Save();
         }
-        string encoderText = settings.Encoder == "" ? "Aucune capture possible pour l'instant" : Ffmpeg.FriendlyName(settings.Encoder);
+        string encoderText = settings.Encoder == "" ? Lang.T("Aucune capture possible pour l'instant") : Ffmpeg.FriendlyName(settings.Encoder);
         progress.Report((Step.Detect, 1, encoderText));
 
         // 4. Shortcuts and registry
-        progress.Report((Step.Finish, 0.2, "Création des raccourcis…"));
+        progress.Report((Step.Finish, 0.2, Lang.T("Création des raccourcis…")));
         await Task.Run(() =>
         {
             CreateShortcut(StartMenuShortcut, target);
@@ -177,7 +177,7 @@ public static class Installer
             }
         }, ct);
         RefreshShellIcons();
-        progress.Report((Step.Finish, 1, "Tout est prêt"));
+        progress.Report((Step.Finish, 1, Lang.T("Tout est prêt")));
         return target;
     }
 
@@ -209,7 +209,7 @@ public static class Installer
             sc.TargetPath = target;
             sc.WorkingDirectory = Path.GetDirectoryName(target);
             sc.IconLocation = target + ",0";
-            sc.Description = "Enregistre tes meilleurs moments";
+            sc.Description = Lang.T("Enregistre tes meilleurs moments");
             sc.Save();
         }
         catch (Exception ex) { Log.Write("Shortcut: " + ex.Message); }

@@ -246,7 +246,7 @@ public sealed class ReplayBuffer : IDisposable
         _restartsInARow++;
         if (_restartsInARow > 5)
         {
-            Failed?.Invoke("La capture s'arrête en boucle. Détails dans " + Path.Combine(Log.Dir, "log.txt"));
+            Failed?.Invoke(Lang.T("La capture s'arrête en boucle. Détails dans ") + Path.Combine(Log.Dir, "log.txt"));
             return;
         }
         _restartTimer.Change(2000 * _restartsInARow, Timeout.Infinite);
@@ -277,7 +277,7 @@ public sealed class ReplayBuffer : IDisposable
         {
             var only = CarriedPieces(_s.ClipSeconds + 20);
             int keep = (int)Math.Ceiling(_s.ClipSeconds / (double)SegmentSeconds);
-            if (only.Count == 0) throw new InvalidOperationException("La capture n'est pas active.");
+            if (only.Count == 0) throw new InvalidOperationException(Lang.T("La capture n'est pas active."));
             return Join(only.Skip(Math.Max(0, only.Count - keep)).ToList(), "Clip");
         }
 
@@ -296,7 +296,7 @@ public sealed class ReplayBuffer : IDisposable
             var carried = CarriedPieces(_s.ClipSeconds + 20);
             segments.InsertRange(0, carried.Skip(Math.Max(0, carried.Count - missing)));
         }
-        if (segments.Count == 0) throw new InvalidOperationException("Rien à sauvegarder pour l'instant.");
+        if (segments.Count == 0) throw new InvalidOperationException(Lang.T("Rien à sauvegarder pour l'instant."));
         return Join(segments, "Clip");
     }
 
@@ -316,7 +316,7 @@ public sealed class ReplayBuffer : IDisposable
         if (code != 0 || !File.Exists(outPath))
         {
             Log.Write($"Save failed ({code}): {err}");
-            throw new IOException("La sauvegarde a échoué. Détails dans le journal.");
+            throw new IOException(Lang.T("La sauvegarde a échoué. Détails dans le journal."));
         }
         return outPath;
     }
@@ -378,7 +378,7 @@ public sealed class ReplayBuffer : IDisposable
 
     public void StartRecording()
     {
-        if (!Running) throw new InvalidOperationException("La capture n'est pas active.");
+        if (!Running) throw new InvalidOperationException(Lang.T("La capture n'est pas active."));
         if (_rec != null) return;
         var entries = ReadEntries();
         var dir = Path.Combine(Log.Dir, "recording", DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
@@ -426,7 +426,7 @@ public sealed class ReplayBuffer : IDisposable
                 File.Copy(current, Path.Combine(rec.Dir, $"rec_{rec.Count++:00000}.ts"), true);
         }
         var pieces = Directory.GetFiles(rec.Dir, "rec_*.ts").OrderBy(f => f, StringComparer.Ordinal).ToList();
-        if (pieces.Count == 0) throw new InvalidOperationException("L'enregistrement est vide : la capture était bloquée. Elle redémarre, réessaie dans quelques secondes.");
+        if (pieces.Count == 0) throw new InvalidOperationException(Lang.T("L'enregistrement est vide : la capture était bloquée. Elle redémarre, réessaie dans quelques secondes."));
         string outPath = Join(pieces, "Enregistrement");
         try { Directory.Delete(rec.Dir, true); } catch { }
         return outPath;

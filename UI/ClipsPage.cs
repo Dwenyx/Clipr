@@ -117,7 +117,7 @@ public static class ClipCard
         thumbBorder.RenderTransform = lift;
 
         if (onDelete != null && actions != null)
-            actions.Children.Add(MiniButton("M5,7 L19,7 M10,7 L10,4.5 L14,4.5 L14,7 M7,7 L8,20 L16,20 L17,7", "Supprimer (corbeille)",
+            actions.Children.Add(MiniButton("M5,7 L19,7 M10,7 L10,4.5 L14,4.5 L14,7 M7,7 L8,20 L16,20 L17,7", Lang.T("Supprimer (corbeille)"),
                 () => onDelete(item, card)));
 
         card.MouseEnter += (_, _) =>
